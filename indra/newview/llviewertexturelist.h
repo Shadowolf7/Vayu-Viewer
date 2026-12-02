@@ -175,6 +175,7 @@ private:
     F32  updateImagesCreateTextures(F32 max_time);
     F32  updateImagesFetchTextures(F32 max_time);
     void updateImagesUpdateStats();
+    F32  updateImagesLoadingFastCache(F32 max_time);
 
     void addImage(LLViewerFetchedTexture *image, ETexListType tex_type);
     void deleteImage(LLViewerFetchedTexture *image);
@@ -239,6 +240,9 @@ public:
     image_queue_t mDownScaleQueue;
 
     image_list_t mCallbackList;
+
+    // new textures waiting for their first look in the fast cache, oldest first
+    std::deque<LLPointer<LLViewerFetchedTexture>> mFastCacheList;
 
     bool mForceResetTextureStats;
 
