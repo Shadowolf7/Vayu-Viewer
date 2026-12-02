@@ -235,6 +235,14 @@ bool ImageRequest::processRequest()
             {
                 // If encode() succeeded, attach to raw image for GL upload and downstream cache write
                 mDecodedImageRaw->setBlockCompressionResult(comp_res);
+
+                // Release the uncompressed CPU pixel buffer when GL upload does not need raw pixels
+                // for 1-bit pick-mask generation (preserve raw pixels only for 4-ch BC3/BC7 alpha).
+                if (mDecodedImageRaw->getComponents() < 4 || comp_res->mFormat == EVayuBlockCompressionFormat::BC1 ||
+                    comp_res->mFormat == EVayuBlockCompressionFormat::BC5)
+                {
+                    mDecodedImageRaw->deleteData();
+                }
             }
         }
     }

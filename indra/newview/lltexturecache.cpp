@@ -612,7 +612,7 @@ bool LLTextureCacheRemoteWorker::doWrite()
         else if ((mOffset != 0)      // We currently do not support write offsets
                  || (mDataSize <= 0) // Things will go badly wrong if mDataSize is nul or negative...
                  || (mImageSize < mDataSize) || (mRawDiscardLevel < 0) ||
-                 (mRawImage->isBufferInvalid())) // decode failed or malfunctioned, don't write
+                 (mRawImage->isBufferInvalid() && !mRawImage->hasBlockCompressionResult())) // decode failed or malfunctioned, don't write
         {
             LL_WARNS() << "INIT state check failed for image: " << mID << " Size: " << mImageSize << " DataSize: " << mDataSize
                        << " Discard:" << mRawDiscardLevel << LL_ENDL;
