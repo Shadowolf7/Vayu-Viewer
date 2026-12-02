@@ -305,7 +305,8 @@ private:
             LLTextureFetchWorker* worker = mFetcher->getWorker(mID);
             if (worker)
             {
-                worker->callbackCacheRead(success, mFormattedImage, mImageSize, mImageLocal);
+                worker->callbackCacheRead(success, mFormattedImage, mImageSize, mImageLocal, mBCImageRaw, mBCDiscardLevel,
+                                          mBCEntryAdequate);
             }
         }
     private:
@@ -405,8 +406,8 @@ public:
                         bool partial, bool success);
 
     // Threads:  Ttc
-    void callbackCacheRead(bool success, LLImageFormatted* image,
-                           S32 imagesize, bool islocal);
+    void callbackCacheRead(bool success, LLImageFormatted* image, S32 imagesize, bool islocal, LLImageRaw* bc_raw, S32 bc_discard,
+                           bool bc_adequate);
 
     // Threads:  Ttc
     void callbackCacheWrite(bool success);
@@ -1292,88 +1293,6 @@ bool LLTextureFetchWorker::doWork(S32 param)
 
             add(LLTextureFetch::sCacheAttempt, 1.0);
 
-            if (mAllowCompression && !mNeedsAux && (mUrl.empty() || mFTType == FTT_SERVER_BAKE) && mFetcher->canLoadFromCache())
-            {
-                VayuBCCacheEntryHeader cache_header;
-                std::vector<U8>        bc_buffer;
-                bool                   cache_hit = false;
-                bool                   probed    = true;
-
-                switch (mTextureJob)
-                {
-                    case EVayuTextureJob::Unknown:
-                        probed = false;
-                        break;
-                    case EVayuTextureJob::PBRNormal:
-                        // .bc5 is exclusive to PBRNormal, so pre-role-tagging entries (mRole == 0) remain valid without collision risk.
-                        cache_hit = mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, ".bc5",
-                                                                         LLTextureCache::kFormatBC5, LLTextureCache::EBCColorSpace::Linear,
-                                                                         LLTextureCache::kRoleAny);
-                        break;
-                    case EVayuTextureJob::LegacyMaterialNormal:
-                        cache_hit = mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, ".bc7",
-                                                                         LLTextureCache::kFormatBC7, LLTextureCache::EBCColorSpace::Linear,
-                                                                         LLTextureCache::kRoleNormal) ||
-                                    mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, ".bc3",
-                                                                         LLTextureCache::kFormatBC3, LLTextureCache::EBCColorSpace::Linear,
-                                                                         LLTextureCache::kRoleNormal);
-                        break;
-                    case EVayuTextureJob::MetallicRoughness:
-                        cache_hit = mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, ".bc7",
-                                                                         LLTextureCache::kFormatBC7, LLTextureCache::EBCColorSpace::Linear,
-                                                                         LLTextureCache::kRoleColor) ||
-                                    mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, ".bc3",
-                                                                         LLTextureCache::kFormatBC3, LLTextureCache::EBCColorSpace::Linear,
-                                                                         LLTextureCache::kRoleColor);
-                        break;
-                    case EVayuTextureJob::LegacySpecular:
-                        cache_hit = mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, ".bc7",
-                                                                         LLTextureCache::kFormatBC7, LLTextureCache::EBCColorSpace::SRGB,
-                                                                         LLTextureCache::kRoleColor) ||
-                                    mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, ".bc3",
-                                                                         LLTextureCache::kFormatBC3, LLTextureCache::EBCColorSpace::SRGB,
-                                                                         LLTextureCache::kRoleColor);
-                        break;
-                    default:
-                        cache_hit = mFetcher->mTextureCache->readBCEntry(mID, mDesiredDiscard, cache_header, bc_buffer, "", 0,
-                                                                         LLTextureCache::EBCColorSpace::SRGB, LLTextureCache::kRoleColor);
-                        break;
-                }
-
-                if (probed)
-                {
-                    mBCEntryAdequate = cache_hit;
-                }
-
-                if (cache_hit)
-                {
-                    LLPointer<LLImageRaw> raw = new LLImageRaw();
-                    raw->setSize(cache_header.mWidth, cache_header.mHeight, cache_header.mComponents);
-                    raw->setTextureJob(mTextureJob);
-                    auto                  comp_res = std::make_shared<VayuBlockCompressionResult>();
-                    comp_res->mFormat              = (EVayuBlockCompressionFormat)cache_header.mFormat;
-                    comp_res->mPreset              = (EVayuBlockCompressionPreset)cache_header.mPreset;
-                    comp_res->mIsMask              = (cache_header.mIsMask != 0);
-                    comp_res->mMipLevels           = cache_header.mMipLevels;
-                    comp_res->mWidth               = cache_header.mWidth;
-                    comp_res->mHeight              = cache_header.mHeight;
-                    comp_res->mComponents          = cache_header.mComponents;
-                    comp_res->mGLInternalFormat    = cache_header.mGLInternalFormat;
-                    comp_res->mGLPrimaryFormat     = cache_header.mGLPrimaryFormat;
-                    comp_res->mBuffer              = std::move(bc_buffer);
-                    raw->setBlockCompressionResult(comp_res);
-
-                    mRawImage       = raw;
-                    mDecodedDiscard = cache_header.mDiscardLevel;
-                    mLoaded         = true;
-                    mDecoded        = true;
-                    add(LLTextureFetch::sCacheHit, 1.0);
-                    record(LLTextureFetch::sCacheHitRate, LLUnits::Ratio::fromValue(1));
-                    setState(DECODE_IMAGE_UPDATE);
-                    return doWork(param);
-                }
-            }
-
             if (mUrl.compare(0, 7, "file://") == 0)
             {
                 // read file from local disk
@@ -1385,11 +1304,23 @@ bool LLTextureFetchWorker::doWork(S32 param)
             }
             else if ((mUrl.empty() || mFTType==FTT_SERVER_BAKE) && mFetcher->canLoadFromCache())
             {
+                bool probe_bc = false;
+                if (offset == 0 && mAllowCompression && !mNeedsAux)
+                {
+                    switch (mTextureJob)
+                    {
+                        case EVayuTextureJob::Unknown:
+                            break;
+                        default:
+                            probe_bc = true;
+                            break;
+                    }
+                }
                 ++mCacheReadCount;
                 CacheReadResponder* responder = new CacheReadResponder(mFetcher, mID, mFormattedImage);
                 mCacheReadTimer.reset();
-                mCacheReadHandle = mFetcher->mTextureCache->readFromCache(mID, offset, size, responder);
-                ;
+                mCacheReadHandle =
+                    mFetcher->mTextureCache->readFromCache(mID, offset, size, responder, probe_bc, mDesiredDiscard, mTextureJob);
             }
             else if(!mUrl.empty() && mCanUseHTTP)
             {
@@ -1407,9 +1338,16 @@ bool LLTextureFetchWorker::doWork(S32 param)
             if (mFetcher->mTextureCache->readComplete(mCacheReadHandle, false))
             {
                 mCacheReadHandle = LLTextureCache::nullHandle();
+                mCacheReadTime   = mCacheReadTimer.getElapsedTimeF32();
+                if (mDecoded && mRawImage.notNull())
+                {
+                    add(LLTextureFetch::sCacheHit, 1.0);
+                    record(LLTextureFetch::sCacheHitRate, LLUnits::Ratio::fromValue(1));
+                    setState(DECODE_IMAGE_UPDATE);
+                    return doWork(param);
+                }
                 setState(CACHE_POST);
                 add(LLTextureFetch::sCacheHit, 1.0);
-                mCacheReadTime = mCacheReadTimer.getElapsedTimeF32();
                 // fall through
             }
             else
@@ -2622,8 +2560,8 @@ S32 LLTextureFetchWorker::callbackHttpGet(LLCore::HttpResponse * response,
 //////////////////////////////////////////////////////////////////////////////
 
 // Threads:  Ttc
-void LLTextureFetchWorker::callbackCacheRead(bool success, LLImageFormatted* image,
-                                             S32 imagesize, bool islocal)
+void LLTextureFetchWorker::callbackCacheRead(bool success, LLImageFormatted* image, S32 imagesize, bool islocal, LLImageRaw* bc_raw,
+                                             S32 bc_discard, bool bc_adequate)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     LLMutexLock lock(&mWorkMutex);                                      // +Mw
@@ -2631,6 +2569,22 @@ void LLTextureFetchWorker::callbackCacheRead(bool success, LLImageFormatted* ima
     {
 //      LL_WARNS(LOG_TXT) << "Read callback for " << mID << " with state = " << mState << LL_ENDL;
         return;
+    }
+    if (bc_raw)
+    {
+        mRawImage          = bc_raw;
+        mDecodedDiscard    = bc_discard;
+        mBCEntryAdequate   = true;
+        mLoaded            = true;
+        mDecoded           = true;
+        mInCache           = true;
+        mWriteToCacheState = NOT_WRITE;
+        wakeWork();
+        return;
+    }
+    if (!bc_adequate)
+    {
+        mBCEntryAdequate = false;
     }
     if (success)
     {

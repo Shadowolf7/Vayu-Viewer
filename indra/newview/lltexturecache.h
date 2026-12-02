@@ -37,6 +37,7 @@
 class LLImageFormatted;
 class LLTextureCacheWorker;
 class LLImageRaw;
+enum class EVayuTextureJob : U8;
 
 // Mirrors the fields callers need to reconstruct a GL upload without
 // depending on llimage's VayuBlockCompressionResult type directly.
@@ -109,19 +110,27 @@ public:
     {
     public:
         virtual void setData(U8* data, S32 datasize, S32 imagesize, S32 imageformat, bool imagelocal) = 0;
+        virtual void setBCData(LLPointer<LLImageRaw> raw, S32 discard) {}
+        virtual void setBCEntryAdequate(bool adequate) {}
     };
 
     class ReadResponder : public Responder
     {
     public:
         ReadResponder();
-        void setData(U8* data, S32 datasize, S32 imagesize, S32 imageformat, bool imagelocal);
+        ~ReadResponder() override;
+        void setData(U8* data, S32 datasize, S32 imagesize, S32 imageformat, bool imagelocal) override;
+        void setBCData(LLPointer<LLImageRaw> raw, S32 discard) override;
+        void setBCEntryAdequate(bool adequate) override { mBCEntryAdequate = adequate; }
         void setImage(LLImageFormatted* image) { mFormattedImage = image; }
 
     protected:
         LLPointer<LLImageFormatted> mFormattedImage;
         S32                         mImageSize;
         bool                        mImageLocal;
+        LLPointer<LLImageRaw>       mBCImageRaw;
+        S32                         mBCDiscardLevel;
+        bool                        mBCEntryAdequate;
     };
 
     class WriteResponder : public Responder
@@ -146,6 +155,8 @@ public:
     handle_t readFromCache(const std::string& local_filename, const LLUUID& id, S32 offset, S32 size, ReadResponder* responder);
 
     handle_t readFromCache(const LLUUID& id, S32 offset, S32 size, ReadResponder* responder);
+    handle_t readFromCache(const LLUUID& id, S32 offset, S32 size, ReadResponder* responder, bool allow_bc, S32 desired_discard,
+                           EVayuTextureJob texture_job);
     bool     readComplete(handle_t handle, bool abort);
     handle_t writeToCache(const LLUUID& id, const U8* data, S32 datasize, S32 imagesize, LLPointer<LLImageRaw> rawimage, S32 discardlevel,
                           WriteResponder* responder);
@@ -207,6 +218,11 @@ public:
                                       U8                      expected_format      = 0,
                                       EBCColorSpace           expected_color_space = EBCColorSpace::Any,
                                       U8                      expected_role        = kRoleAny);
+    bool                  readBCEntryForJob(const LLUUID&           id,
+                                            S32                     discard_level,
+                                            EVayuTextureJob         job,
+                                            VayuBCCacheEntryHeader& header,
+                                            std::vector<U8>&        buffer);
     bool writeBCEntry(const LLUUID& id, S32 discard_level, const VayuBCCacheEntryHeader& header, const U8* data, size_t datasize);
     static size_t         calcSubBufferBytes(U8 format, U32 width, U32 height, S32 num_mips, S32 diff);
 
@@ -235,14 +251,13 @@ private:
     bool    updateEntry(S32& idx, Entry& entry, S32 new_image_size, S32 new_body_size);
     bool    needsTimeStampUpdate() const;
     void    updateEntryTimeStamp(S32 idx, Entry& entry);
-    void    touchEntryTimeStamp(const LLUUID& id);
     U32     openAndReadEntries(std::vector<Entry>& entries);
     void    writeEntriesAndClose(const std::vector<Entry>& entries);
     void    readEntryFromHeaderImmediately(S32& idx, Entry& entry);
     void    writeEntryToHeaderImmediately(S32& idx, Entry& entry, bool write_header = false);
     void    removeEntry(S32 idx, Entry& entry, const std::filesystem::path& filename);
     void    removeCachedTexture(const LLUUID& id);
-    S32     getHeaderCacheEntry(const LLUUID& id, Entry& entry);
+    S32     getHeaderCacheEntry(const LLUUID& id, Entry& entry, bool* has_bc = nullptr);
     S32     setHeaderCacheEntry(const LLUUID& id, Entry& entry, S32 imagesize, S32 datasize);
     void    writeUpdatedEntries();
     void    updatedHeaderEntriesFile();

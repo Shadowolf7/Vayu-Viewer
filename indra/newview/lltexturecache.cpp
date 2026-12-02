@@ -120,6 +120,8 @@ public:
         mImageLocal(false),
         mBCOOnly(bc_only),
         mBCWriteSuccess(false),
+        mBCDiscardLevel(-1),
+        mBCEntryAdequate(true),
         mResponder(responder),
         mFileHandle(LLLFSThread::nullHandle()),
         mBytesToRead(0),
@@ -171,6 +173,9 @@ protected:
     // header record or body behind it.
     bool                                 mBCOOnly;
     bool                                 mBCWriteSuccess;
+    LLPointer<LLImageRaw>                mBCImageRaw;
+    S32                                  mBCDiscardLevel;
+    bool                                 mBCEntryAdequate;
     LLPointer<LLTextureCache::Responder> mResponder;
     LLLFSThread::handle_t                mFileHandle;
     S32                                  mBytesToRead;
@@ -263,11 +268,15 @@ class LLTextureCacheRemoteWorker final : public LLTextureCacheWorker
 public:
     LLTextureCacheRemoteWorker(LLTextureCache* cache, const LLUUID& id, const U8* data, S32 datasize, S32 offset,
                                S32                   imagesize, // for writes
-                               LLPointer<LLImageRaw> raw, S32 discardlevel, LLTextureCache::Responder* responder, bool bc_only = false) :
+                               LLPointer<LLImageRaw> raw, S32 discardlevel, LLTextureCache::Responder* responder, bool bc_only = false,
+                               bool allow_bc = false, S32 desired_discard = -1, EVayuTextureJob texture_job = EVayuTextureJob::Unknown) :
         LLTextureCacheWorker(cache, id, data, datasize, offset, imagesize, responder, bc_only),
         mState(INIT),
         mRawImage(raw),
-        mRawDiscardLevel(discardlevel)
+        mRawDiscardLevel(discardlevel),
+        mAllowBC(allow_bc),
+        mDesiredDiscard(desired_discard),
+        mTextureJob(texture_job)
     {
     }
 
@@ -287,6 +296,9 @@ private:
     e_state               mState;
     LLPointer<LLImageRaw> mRawImage;
     S32                   mRawDiscardLevel;
+    bool                  mAllowBC;
+    S32                   mDesiredDiscard;
+    EVayuTextureJob       mTextureJob;
 };
 
 // virtual
@@ -397,19 +409,59 @@ bool LLTextureCacheRemoteWorker::doRead()
     if (!done && (mState == CACHE))
     {
         LLTextureCache::Entry entry;
-        idx = mCache->getHeaderCacheEntry(mID, entry);
+        bool                  has_bc = false;
+        idx                          = mCache->getHeaderCacheEntry(mID, entry, &has_bc);
         if (idx < 0)
         {
+            if (mAllowBC)
+            {
+                mBCEntryAdequate = false;
+            }
             // The texture is *not* cached. We're done here...
             mDataSize = 0; // no data
             done      = true;
         }
         else
         {
-            mImageSize = entry.mImageSize;
-            // If the read offset is bigger than the header cache, we read directly from the body
-            // Note that currently, we *never* read with offset from the cache, so the result is *always* HEADER
-            mState = mOffset < TEXTURE_CACHE_ENTRY_SIZE ? HEADER : BODY;
+            if (mAllowBC)
+            {
+                VayuBCCacheEntryHeader cache_header;
+                std::vector<U8>        bc_buffer;
+                if (has_bc && mCache->readBCEntryForJob(mID, mDesiredDiscard, mTextureJob, cache_header, bc_buffer))
+                {
+                    LLPointer<LLImageRaw> raw = new LLImageRaw();
+                    raw->setSize(cache_header.mWidth, cache_header.mHeight, cache_header.mComponents);
+                    raw->setTextureJob(mTextureJob);
+                    auto comp_res               = std::make_shared<VayuBlockCompressionResult>();
+                    comp_res->mFormat           = (EVayuBlockCompressionFormat)cache_header.mFormat;
+                    comp_res->mPreset           = (EVayuBlockCompressionPreset)cache_header.mPreset;
+                    comp_res->mIsMask           = (cache_header.mIsMask != 0);
+                    comp_res->mMipLevels        = cache_header.mMipLevels;
+                    comp_res->mWidth            = cache_header.mWidth;
+                    comp_res->mHeight           = cache_header.mHeight;
+                    comp_res->mComponents       = cache_header.mComponents;
+                    comp_res->mGLInternalFormat = cache_header.mGLInternalFormat;
+                    comp_res->mGLPrimaryFormat  = cache_header.mGLPrimaryFormat;
+                    comp_res->mBuffer           = std::move(bc_buffer);
+                    raw->setBlockCompressionResult(comp_res);
+
+                    mBCImageRaw      = raw;
+                    mBCDiscardLevel  = cache_header.mDiscardLevel;
+                    mBCEntryAdequate = true;
+                    done             = true;
+                }
+                else
+                {
+                    mBCEntryAdequate = false;
+                }
+            }
+            if (!done)
+            {
+                mImageSize = entry.mImageSize;
+                // If the read offset is bigger than the header cache, we read directly from the body
+                // Note that currently, we *never* read with offset from the cache, so the result is *always* HEADER
+                mState = mOffset < TEXTURE_CACHE_ENTRY_SIZE ? HEADER : BODY;
+            }
         }
     }
 
@@ -769,6 +821,14 @@ void LLTextureCacheWorker::finishWork(S32 param, bool completed)
         if (param == 0)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("tcwfw - read");
+            mResponder->setBCEntryAdequate(mBCEntryAdequate);
+            if (completed && mBCImageRaw.notNull())
+            {
+                mResponder->setBCData(mBCImageRaw, mBCDiscardLevel);
+                mBCImageRaw = nullptr;
+                mCache->addCompleted(mResponder, true);
+                return;
+            }
             // read
             if (success)
             {
@@ -966,9 +1026,15 @@ bool LLTextureCache::writeBCEntry(const LLUUID& id, S32 discard_level, const Vay
     const std::string     ext  = formatExtension(local_header.mFormat);
     std::filesystem::path path = getTextureFileName(id, ext);
 
+    bool has_existing = false;
+    {
+        LLMutexLock lock(&mHeaderMutex);
+        has_existing = (mBCSizeMap.find(id) != mBCSizeMap.end());
+    }
+
     S64 old_file_size = 0;
     // Finer-wins guard: do not overwrite a finer or equal resolution entry with a coarser one
-    if (LLFile::isfile(path))
+    if (has_existing && LLFile::isfile(path))
     {
         llifstream in(path, std::ios::binary);
         if (in.good())
@@ -1003,7 +1069,6 @@ bool LLTextureCache::writeBCEntry(const LLUUID& id, S32 discard_level, const Vay
     }
     out.write(reinterpret_cast<const char*>(&fh), sizeof(fh));
     out.write(reinterpret_cast<const char*>(data), (std::streamsize)datasize);
-    out.flush();
     out.close();
 
     if (!out.good())
@@ -1184,7 +1249,6 @@ bool LLTextureCache::readBCEntry(const LLUUID&           id,
             }
             in.close();
             header = fh.mMeta;
-            touchEntryTimeStamp(id);
             return true;
         }
         else if (fh.mMeta.mDiscardLevel < discard_level)
@@ -1215,12 +1279,38 @@ bool LLTextureCache::readBCEntry(const LLUUID&           id,
             header.mHeight = std::max(1u, header.mHeight >> diff);
             header.mMipLevels -= diff;
             header.mDiscardLevel = static_cast<U8>(discard_level);
-            touchEntryTimeStamp(id);
             return true;
         }
     }
 
     return false;
+}
+
+bool LLTextureCache::readBCEntryForJob(const LLUUID&           id,
+                                       S32                     discard_level,
+                                       EVayuTextureJob         job,
+                                       VayuBCCacheEntryHeader& header,
+                                       std::vector<U8>&        buffer)
+{
+    switch (job)
+    {
+        case EVayuTextureJob::Unknown:
+            return false;
+        case EVayuTextureJob::PBRNormal:
+            // .bc5 is exclusive to PBRNormal, so pre-role-tagging entries (mRole == 0) remain valid without collision risk.
+            return readBCEntry(id, discard_level, header, buffer, ".bc5", kFormatBC5, EBCColorSpace::Linear, kRoleAny);
+        case EVayuTextureJob::LegacyMaterialNormal:
+            return readBCEntry(id, discard_level, header, buffer, ".bc7", kFormatBC7, EBCColorSpace::Linear, kRoleNormal) ||
+                   readBCEntry(id, discard_level, header, buffer, ".bc3", kFormatBC3, EBCColorSpace::Linear, kRoleNormal);
+        case EVayuTextureJob::MetallicRoughness:
+            return readBCEntry(id, discard_level, header, buffer, ".bc7", kFormatBC7, EBCColorSpace::Linear, kRoleColor) ||
+                   readBCEntry(id, discard_level, header, buffer, ".bc3", kFormatBC3, EBCColorSpace::Linear, kRoleColor);
+        case EVayuTextureJob::LegacySpecular:
+            return readBCEntry(id, discard_level, header, buffer, ".bc7", kFormatBC7, EBCColorSpace::SRGB, kRoleColor) ||
+                   readBCEntry(id, discard_level, header, buffer, ".bc3", kFormatBC3, EBCColorSpace::SRGB, kRoleColor);
+        default:
+            return readBCEntry(id, discard_level, header, buffer, "", 0, EBCColorSpace::SRGB, kRoleColor);
+    }
 }
 
 // debug
@@ -1687,25 +1777,6 @@ void LLTextureCache::updateEntryTimeStamp(S32 idx, Entry& entry)
             entry.mTime           = (U32)time(NULL);
             mUpdatedEntryMap[idx] = entry;
         }
-    }
-}
-
-void LLTextureCache::touchEntryTimeStamp(const LLUUID& id)
-{
-    if (mReadOnly)
-    {
-        return;
-    }
-    LLMutexLock lock(&mHeaderMutex);
-    if (!needsTimeStampUpdate())
-    {
-        return;
-    }
-    Entry entry;
-    S32   idx = openAndReadEntry(id, entry, false);
-    if (idx >= 0)
-    {
-        updateEntryTimeStamp(idx, entry);
     }
 }
 
@@ -2360,7 +2431,7 @@ LLTextureCacheWorker* LLTextureCache::getWriter(handle_t handle)
 // Called from work thread
 
 // Reads imagesize from the header, updates timestamp
-S32 LLTextureCache::getHeaderCacheEntry(const LLUUID& id, Entry& entry)
+S32 LLTextureCache::getHeaderCacheEntry(const LLUUID& id, Entry& entry, bool* has_bc)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     LLMutexLock lock(&mHeaderMutex);
@@ -2368,6 +2439,10 @@ S32 LLTextureCache::getHeaderCacheEntry(const LLUUID& id, Entry& entry)
     if (idx >= 0)
     {
         updateEntryTimeStamp(idx, entry); // updates time
+    }
+    if (has_bc)
+    {
+        *has_bc = (mBCSizeMap.find(id) != mBCSizeMap.end());
     }
     return idx;
 }
@@ -2422,14 +2497,19 @@ LLTextureCache::handle_t LLTextureCache::readFromCache(const std::string& filena
 }
 
 LLTextureCache::handle_t LLTextureCache::readFromCache(const LLUUID& id, S32 offset, S32 size, ReadResponder* responder)
+{ return readFromCache(id, offset, size, responder, false, -1, EVayuTextureJob::Unknown); }
+
+LLTextureCache::handle_t LLTextureCache::readFromCache(const LLUUID& id, S32 offset, S32 size, ReadResponder* responder, bool allow_bc,
+                                                       S32 desired_discard, EVayuTextureJob texture_job)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     // Note: checking to see if an entry exists can cause a stall,
     //  so let the thread handle it
     LLMutexLock           lock(&mWorkersMutex);
-    LLTextureCacheWorker* worker = new LLTextureCacheRemoteWorker(this, id, NULL, size, offset, 0, NULL, 0, responder);
-    handle_t              handle = worker->read();
-    mReaders[handle]             = worker;
+    LLTextureCacheWorker* worker =
+        new LLTextureCacheRemoteWorker(this, id, NULL, size, offset, 0, NULL, 0, responder, false, allow_bc, desired_discard, texture_job);
+    handle_t handle  = worker->read();
+    mReaders[handle] = worker;
     return handle;
 }
 
@@ -2827,9 +2907,11 @@ bool LLTextureCache::removeFromCache(const LLUUID& id)
 
 //////////////////////////////////////////////////////////////////////////////
 
-LLTextureCache::ReadResponder::ReadResponder() : mImageSize(0), mImageLocal(false)
+LLTextureCache::ReadResponder::ReadResponder() : mImageSize(0), mImageLocal(false), mBCDiscardLevel(-1), mBCEntryAdequate(true)
 {
 }
+
+LLTextureCache::ReadResponder::~ReadResponder() = default;
 
 void LLTextureCache::ReadResponder::setData(U8* data, S32 datasize, S32 imagesize, S32 imageformat, bool imagelocal)
 {
@@ -2845,6 +2927,12 @@ void LLTextureCache::ReadResponder::setData(U8* data, S32 datasize, S32 imagesiz
     }
     mImageSize  = imagesize;
     mImageLocal = imagelocal;
+}
+
+void LLTextureCache::ReadResponder::setBCData(LLPointer<LLImageRaw> raw, S32 discard)
+{
+    mBCImageRaw     = std::move(raw);
+    mBCDiscardLevel = discard;
 }
 
 //////////////////////////////////////////////////////////////////////////////
