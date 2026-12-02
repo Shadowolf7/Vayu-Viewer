@@ -32,3 +32,5 @@ void LLViewerTexture::setBoostLevel(int level)
 {
 }
 
+void LLViewerTexture::setTextureJob(EVayuTextureJob job)
+{ mTextureJob = job; }
