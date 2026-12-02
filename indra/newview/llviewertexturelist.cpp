@@ -286,13 +286,19 @@ void LLViewerTextureList::doPrefetchImages()
         S32 pixel_area = imagesd["area"];
         S32 texture_type = imagesd["type"];
 
-        if((LLViewerTexture::FETCHED_TEXTURE == texture_type || LLViewerTexture::LOD_TEXTURE == texture_type))
+        if ((LLViewerTexture::FETCHED_TEXTURE == texture_type || LLViewerTexture::LOD_TEXTURE == texture_type) && imagesd.has("job"))
         {
-            LLViewerFetchedTexture* image = LLViewerTextureManager::getFetchedTexture(uuid, FTT_DEFAULT, MIPMAP_TRUE, LLGLTexture::BOOST_NONE, texture_type);
-            if (image)
+            const S32 job_val = imagesd["job"].asInteger();
+            if (job_val >= 0 && job_val < static_cast<S32>(EVayuTextureJob::Unknown))
             {
-                texture_count += 1;
-                image->addTextureStats((F32)pixel_area);
+                LLViewerFetchedTexture* image =
+                    LLViewerTextureManager::getFetchedTexture(uuid, FTT_DEFAULT, MIPMAP_TRUE, LLGLTexture::BOOST_NONE, texture_type);
+                if (image)
+                {
+                    image->setTextureJob(static_cast<EVayuTextureJob>(job_val));
+                    texture_count += 1;
+                    image->addTextureStats((F32)pixel_area);
+                }
             }
         }
     }
@@ -351,6 +357,7 @@ void LLViewerTextureList::shutdown()
         imagelist[count]["area"] = riter->first;
         imagelist[count]["uuid"] = image->getID();
         imagelist[count]["type"] = image_type;
+        imagelist[count]["job"]       = static_cast<S32>(image->getTextureJob());
         if (++count >= max_count)
             break;
     }

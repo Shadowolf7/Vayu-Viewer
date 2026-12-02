@@ -566,6 +566,10 @@ LLPointer<LLViewerPartSourceScript> LLViewerPartSourceScript::createPSS(LLViewer
 void LLViewerPartSourceScript::setImage(LLViewerTexture *imagep)
 {
     mImagep = imagep;
+    if (mImagep)
+    {
+        mImagep->setTextureJob(EVayuTextureJob::RGBA);
+    }
 }
 
 void LLViewerPartSourceScript::setTargetObject(LLViewerObject *objp)
