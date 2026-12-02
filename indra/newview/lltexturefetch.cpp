@@ -613,6 +613,7 @@ private:
     std::atomic<S32> mDecodesInFlight;
     bool mLoaded;
     bool mDecoded;
+    bool             mHasDeliveredPreview;
     bool mWritten;
     bool mNeedsAux;
     bool mHaveAllData;
@@ -949,6 +950,7 @@ LLTextureFetchWorker::LLTextureFetchWorker(LLTextureFetch*    fetcher,
     mDecodeHandle(0),
     mDecodesInFlight(0),
     mDecoded(false),
+    mHasDeliveredPreview(false),
     mWritten(false),
     mNeedsAux(needs_aux),
     mAllowCompression(allow_compression),
@@ -2002,6 +2004,23 @@ bool LLTextureFetchWorker::doWork(S32 param)
             return true;
         }
 
+        // If the fetch was cancelled or priority dropped to 0 after a preview is already resident,
+        // abort without queueing redundant decode + BC encode work.
+        if (getFlags(LLWorkerClass::WCF_DELETE_REQUESTED) || (mHasDeliveredPreview && mImagePriority < F_ALMOST_ZERO))
+        {
+            setState(DONE);
+            return true;
+        }
+
+        // Progressive mip staging: if a coarse preview has already been delivered and the
+        // decode/encode pool is saturated (> 16 pending), defer heavy Discard-0 work so
+        // unloaded textures get their fast coarse previews first. Returning false without
+        // waitForWake() schedules a 16ms retry on LLQueuedThread::WorkSchedule.
+        if (discard == 0 && mHasDeliveredPreview && LLAppViewer::getImageDecodeThread()->getPending() > 16)
+        {
+            return false;
+        }
+
         mDecodeTimer.reset();
         mRawImage = NULL;
         mAuxImage = NULL;
@@ -2574,6 +2593,10 @@ void LLTextureFetchWorker::callbackCacheRead(bool success, LLImageFormatted* ima
     {
         mRawImage          = bc_raw;
         mDecodedDiscard    = bc_discard;
+        if (bc_discard >= 0)
+        {
+            mHasDeliveredPreview = true;
+        }
         mBCEntryAdequate   = true;
         mLoaded            = true;
         mDecoded           = true;
@@ -2648,6 +2671,10 @@ void LLTextureFetchWorker::callbackDecoded(bool success, const std::string &erro
         mRawImage = raw;
         mAuxImage = aux;
         mDecodedDiscard = mFormattedImage->getDiscardLevel();
+        if (mDecodedDiscard >= 0)
+        {
+            mHasDeliveredPreview = true;
+        }
         if (mDecodedDiscard < mDesiredDiscard)
         {
             LL_WARNS_ONCE(LOG_TXT) << "Decoded higher resolution than requested" << LL_ENDL;
