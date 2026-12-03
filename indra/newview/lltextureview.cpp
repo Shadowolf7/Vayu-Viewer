@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 
+#include <algorithm>
 #include <array>
 #include <initializer_list>
 #include <set>
@@ -39,6 +40,7 @@
 
 #include "llrect.h"
 #include "llerror.h"
+#include "llfocusmgr.h"
 #include "lllfsthread.h"
 #include "llui.h"
 #include "llimageworker.h"
@@ -94,52 +96,82 @@ static constexpr S32 JOB_W   = 4;
 static constexpr S32 MEM_W   = 9;
 static constexpr S32 VAREA_W = 9;
 
-// Row format, and the header that lines up with it. Header labels are
-// left-aligned in their column and the columns are space-separated, so the two
-// strings stay the same length for any data.
-// A header built from the same field widths as the row it labels, so the labels
-// land on their columns by construction. Both are left-aligned within a field and
-// the fields are separated by single spaces, which is what makes a label and its
-// numbers share a starting column. Writing the header out as a literal is what
-// let it drift: "fmt job" + 12 spaces put mem over varea, and the col-1 labels
-// sat in the gaps between fields.
-static std::string header_row(std::initializer_list<std::pair<const char*, S32>> fields)
+// A header built from the same field widths and alignment as the row it labels,
+// so the labels land directly over their columns by construction.
+enum class ColAlign
+{
+    Left,
+    Right,
+    Center
+};
+
+struct ColSpec
+{
+    const char* label;
+    S32         width;
+    ColAlign    align;
+};
+
+static std::string header_row(std::initializer_list<ColSpec> fields)
 {
     std::string out;
-    for (const auto& [label, width] : fields)
+    for (const auto& [label, width, align] : fields)
     {
         if (!out.empty())
         {
             out += ' ';
         }
-        out += llformat("%-*s", width, label);
-    }
-    // Trailing pad on the last field buys nothing and widens required_view_width.
-    while (!out.empty() && out.back() == ' ')
-    {
-        out.pop_back();
+        const std::string_view sv(label);
+        const S32              len = static_cast<S32>(sv.size());
+        const S32              pad = llmax(0, width - len);
+        switch (align)
+        {
+            case ColAlign::Left:
+                out.append(sv);
+                out.append(pad, ' ');
+                break;
+            case ColAlign::Right:
+                out.append(pad, ' ');
+                out.append(sv);
+                break;
+            case ColAlign::Center:
+            {
+                const S32 left_pad = pad / 2;
+                out.append(left_pad, ' ');
+                out.append(sv);
+                out.append(pad - left_pad, ' ');
+                break;
+            }
+        }
     }
     return out;
 }
 
 static std::string col1_header()
-{ return header_row({ { "UUID", UUID_W }, { "src", SIZE_W }, { "live", SIZE_W }, { "dis/des/req", DISC_W } }); }
-
-static std::string col1_row(const std::string& uuid, S32 sw, S32 sh, S32 lw, S32 lh, S32 dis, S32 des, S32 req)
 {
-    return llformat("%-*s %*s %*s %*s", UUID_W, uuid.c_str(), SIZE_W, llformat("%4dx%-4d", sw, sh).c_str(), SIZE_W,
-                    llformat("%4dx%-4d", lw, lh).c_str(), DISC_W, llformat("%2d/%d/%d", dis, des, req).c_str());
+    return header_row({ { "UUID", UUID_W, ColAlign::Left },
+                        { "src", SIZE_W, ColAlign::Center },
+                        { "live", SIZE_W, ColAlign::Center },
+                        { "dis/des/req", DISC_W, ColAlign::Right } });
 }
+
+static std::string col1_row(std::string_view uuid, S32 sw, S32 sh, S32 lw, S32 lh, S32 dis, S32 des, S32 req)
+{ return fmt::format("{:<{}} {:4d}x{:<4d} {:4d}x{:<4d} {:3d}/{:3d}/{:3d}", uuid, UUID_W, sw, sh, lw, lh, dis, des, req); }
 
 static std::string title_string2("State");
 static std::string title_string3("Pkt Bnd");
 
 // Col-4 data, and the header aligned to it.
-static std::string col4_row(const std::string& fmt, const std::string& job, S64 mem, F32 varea)
-{ return llformat("%-*s %-*s %*lld %*d", FMT_W, fmt.c_str(), JOB_W, job.c_str(), MEM_W, (long long)mem, VAREA_W, (S32)varea); }
+static std::string col4_row(std::string_view fmt, std::string_view job, S64 mem, F32 varea)
+{ return fmt::format("{:<{}} {:<{}} {:>{}} {:>{}}", fmt, FMT_W, job, JOB_W, mem, MEM_W, static_cast<S32>(varea), VAREA_W); }
 
 static std::string col4_header()
-{ return header_row({ { "fmt", FMT_W }, { "job", JOB_W }, { "mem", MEM_W }, { "varea", VAREA_W } }); }
+{
+    return header_row({ { "fmt", FMT_W, ColAlign::Left },
+                        { "job", JOB_W, ColAlign::Left },
+                        { "mem", MEM_W, ColAlign::Right },
+                        { "varea", VAREA_W, ColAlign::Right } });
+}
 
 // Cached because update_layout() and required_view_width() ask for these every
 // frame. "[download]" is the label the progress-bar block lines up under, so it
@@ -225,10 +257,11 @@ static S32 title_x4 = title_x3 + 46;
 static S32 char_w = 8;
 static S32 bar_left = 260;
 static S32 bar_width = 100;
-// Right-edge (in LLGLTexMemBar local coords) of the widest status line drawn by
-// that bar; published each frame in LLGLTexMemBar::draw() and read on the next
-// frame by required_view_width() so the parent view grows to fit.
-static S32 max_status_w = 0;
+// Right-edge (in child local coords) of the widest status line drawn by
+// LLGLTexMemBar / LLTextureStatusBar; published each frame in draw() and read
+// on the next frame by required_view_width() so the parent view grows to fit.
+static S32 mem_bar_w    = 0;
+static S32 status_bar_w = 0;
 
 static void update_layout()
 {
@@ -262,16 +295,14 @@ static void update_layout()
 static S32 required_view_width()
 {
     const LLFontGL* font = LLFontGL::getFontMonospace();
-    // Col-1 needs no explicit term: update_layout() already places title_x2 past
-    // title_string1, so title_x4 is wider than any col-1 row. Col-4's data row is
-    // "%-4s %-4s %9d %9d"; pick the wider of it and the header.
-    const S32 col4_w    = llmax(font->getWidth(title_string4()), char_w * (FMT_W + 1 + JOB_W + 1 + MEM_W + 1 + VAREA_W));
-    const S32 columns_w = title_x4 + col4_w;
-    // The non-header status lines drawn by LLGLTexMemBar (e.g. the "Est. Free…
-    // Cache:" line and "Net Tot Tex…") run wider than the column row. The filter
-    // and page line has to fit too, or it is clipped at the right edge.
-    const S32 status_w  = font->getWidth("filter: ffffffff-ffff-ffff-ffff-ffffffffffff  15392-15437 of 15392   sort: fetch priority");
-    const S32 content_w = llmax(columns_w, llmax(max_status_w, llmax(status_w, char_w * 12)));
+    const S32       col4_w    = llmax(font->getWidth(title_string4()), char_w * (FMT_W + 1 + JOB_W + 1 + MEM_W + 1 + VAREA_W));
+    const S32       columns_w = title_x4 + col4_w;
+    // Quantize status width upward to 4-char increments so single-digit counter
+    // fluctuations don't jitter the console width frame-to-frame.
+    const S32 raw_status_w = llmax(mem_bar_w, status_bar_w);
+    const S32 step         = char_w * 4;
+    const S32 quantized_w  = raw_status_w > 0 ? ((raw_status_w + step - 1) / step) * step : 0;
+    const S32 content_w    = llmax(columns_w, llmax(quantized_w, char_w * 12));
     // arrange() pads with left=10 / right=2 around each child (12 total).
     return content_w + char_w + 12;
 }
@@ -303,47 +334,8 @@ public:
 
     virtual void draw() override;
     virtual bool handleMouseDown(S32 x, S32 y, MASK mask) override;
-    virtual bool   handleScrollWheel(S32 x, S32 y, LLScrollDelta delta) override;
     virtual LLRect getRequiredRect() override;   // Return the height of this object, given the set options.
 
-// Used for sorting
-    struct sort
-    {
-        bool operator()(const LLView* i1, const LLView* i2)
-        {
-            LLTextureBar* bar1p = (LLTextureBar*)i1;
-            LLTextureBar* bar2p = (LLTextureBar*)i2;
-            LLViewerFetchedTexture *i1p = bar1p->mImagep;
-            LLViewerFetchedTexture *i2p = bar2p->mImagep;
-            F32 pri1 = i1p->getMaxVirtualSize();
-            F32 pri2 = i2p->getMaxVirtualSize();
-            if (pri1 > pri2)
-                return true;
-            else if (pri2 > pri1)
-                return false;
-            else
-                return i1p->getID() < i2p->getID();
-        }
-    };
-
-    struct sort_fetch
-    {
-        bool operator()(const LLView* i1, const LLView* i2)
-        {
-            LLTextureBar* bar1p = (LLTextureBar*)i1;
-            LLTextureBar* bar2p = (LLTextureBar*)i2;
-            LLViewerFetchedTexture *i1p = bar1p->mImagep;
-            LLViewerFetchedTexture *i2p = bar2p->mImagep;
-            U32 pri1 = i1p->getFetchPriority() ;
-            U32 pri2 = i2p->getFetchPriority() ;
-            if (pri1 > pri2)
-                return true;
-            else if (pri2 > pri1)
-                return false;
-            else
-                return i1p->getID() < i2p->getID();
-        }
-    };
 private:
     LLTextureView* mTextureView;
 };
@@ -399,9 +391,9 @@ void LLTextureBar::draw()
     // reads 512x256 whether it arrived as 2048x1024 or as 512x256, and the two
     // need telling apart to answer "why is this soft". Zero source dimensions
     // mean nothing has arrived yet, which the mem column already reports.
-    std::string uuid_str;
-    mImagep->getID().toString(uuid_str);
-    uuid_str = uuid_str.substr(0, 7);
+    char uuid_buf[UUID_STR_LENGTH];
+    mImagep->getID().to_chars(uuid_buf);
+    const std::string_view uuid_str(uuid_buf, UUID_W);
 
     const S32 src_w  = mImagep->getFullWidth();
     const S32 src_h  = mImagep->getFullHeight();
@@ -553,36 +545,23 @@ void LLTextureBar::draw()
 
 bool LLTextureBar::handleMouseDown(S32 x, S32 y, MASK mask)
 {
-    if (mTextureView)
+    // Plain ALT on a row filters the console to that texture UUID; all other
+    // clicks pass through to the world.
+    if ((mask & (MASK_CONTROL | MASK_SHIFT | MASK_ALT)) == MASK_ALT)
     {
-        mTextureView->setFocus(true);
-    }
-
-    // Plain ALT on a row, not ALT+SHIFT: the view uses ALT+SHIFT for the log
-    // dump, and children see the event before their parent, so the bar was
-    // swallowing it and the dump only worked on empty space below the last row.
-    if ((mask & (MASK_CONTROL | MASK_SHIFT | MASK_ALT)) == (MASK_ALT))
-    {
-        // Feed the parent view's filter rather than mDebugID: the two things
-        // mDebugID is read for are `mDebugCount++` "for setting breakpoints", so
-        // clicking a row used to do nothing at all. Filtering to the clicked
-        // texture is the thing a click on a row should have done.
-        if (mTextureView && mImagep)
+        if (mImagep)
         {
             std::string id;
             mImagep->getID().toString(id);
             mTextureView->mFilter = id;
             mTextureView->setFirstRow(0);
             mTextureView->mFreezeView = false;
+            mTextureView->setFocus(true);
         }
         return true;
     }
-    LLView::handleMouseDown(x, y, mask);
-    return true;
+    return false;
 }
-
-bool LLTextureBar::handleScrollWheel(S32 x, S32 y, LLScrollDelta delta)
-{ return mTextureView ? mTextureView->handleScrollWheel(x, y, delta) : false; }
 
 LLRect LLTextureBar::getRequiredRect()
 {
@@ -617,12 +596,41 @@ public:
 
     virtual void draw() override;
     virtual bool handleMouseDown(S32 x, S32 y, MASK mask) override;
-    virtual bool   handleScrollWheel(S32 x, S32 y, LLScrollDelta delta) override;
     virtual LLRect getRequiredRect() override;   // Return the height of this object, given the set options.
 
 private:
     LLTextureView* mTextureView;
 };
+
+static S32 avatar_bar_height()
+{
+    if (!gSavedSettings.getBOOL("DebugAvatarRezTime"))
+    {
+        return 0;
+    }
+
+    LLVOAvatarSelf* avatarp = gAgentAvatarp;
+    if (!avatarp)
+    {
+        return 0;
+    }
+
+    // Count exactly what LLAvatarTexBar::draw() renders: one line per baked
+    // layerset that has a viewer composite buffer, plus the two header lines.
+    S32 line_count = 0;
+    for (const LLAvatarAppearanceDefines::LLAvatarAppearanceDictionary::BakedEntry& baked_entry :
+         LLAvatarAppearance::getDictionary()->getBakedTextures())
+    {
+        const LLViewerTexLayerSet* layerset = avatarp->debugGetLayerSet(baked_entry.mIndex);
+        if (!layerset || !layerset->getViewerComposite())
+        {
+            continue;
+        }
+        ++line_count;
+    }
+    line_count += 2; // header_text + section_text
+    return LLFontGL::getFontMonospace()->getLineHeight() * line_count;
+}
 
 void LLAvatarTexBar::draw()
 {
@@ -672,38 +680,12 @@ void LLAvatarTexBar::draw()
 }
 
 bool LLAvatarTexBar::handleMouseDown(S32 x, S32 y, MASK mask)
-{
-    if (mTextureView)
-    {
-        mTextureView->setFocus(true);
-    }
-    return true;
-}
-
-bool LLAvatarTexBar::handleScrollWheel(S32 x, S32 y, LLScrollDelta delta)
-{ return mTextureView ? mTextureView->handleScrollWheel(x, y, delta) : false; }
+{ return false; }
 
 LLRect LLAvatarTexBar::getRequiredRect()
 {
     LLRect rect;
-    if (!gSavedSettings.getBOOL("DebugAvatarRezTime")) return rect;
-
-    LLVOAvatarSelf* avatarp = gAgentAvatarp;
-    if (!avatarp) return rect;
-
-    // Count exactly what draw() will render: one line per baked layerset that has
-    // a viewer composite buffer, plus the two trailing header/section lines.
-    S32 line_count = 0;
-    for (const LLAvatarAppearanceDefines::LLAvatarAppearanceDictionary::BakedEntry& baked_entry : LLAvatarAppearance::getDictionary()->getBakedTextures())
-    {
-        const LLViewerTexLayerSet* layerset = avatarp->debugGetLayerSet(baked_entry.mIndex);
-        if (!layerset) continue;
-        if (!layerset->getViewerComposite()) continue;
-        ++line_count;
-    }
-    line_count += 2; // header_text + section_text
-
-    rect.mTop = LLFontGL::getFontMonospace()->getLineHeight() * line_count;
+    rect.mTop = avatar_bar_height();
     return rect;
 }
 
@@ -720,7 +702,7 @@ public:
         :   texture_view("texture_view")
         {
             S32 line_height = LLFontGL::getFontMonospace()->getLineHeight();
-            changeDefault(rect, LLRect(0,0,0,line_height * 8));
+            changeDefault(rect, LLRect(0, 0, 0, line_height * LLTextureView::MEM_BAR_LINES));
         }
     };
 
@@ -731,7 +713,6 @@ public:
 
     virtual void draw() override;
     virtual bool handleMouseDown(S32 x, S32 y, MASK mask) override;
-    virtual bool   handleScrollWheel(S32 x, S32 y, LLScrollDelta delta) override;
     virtual LLRect getRequiredRect() override;   // Return the height of this object, given the set options.
 
 private:
@@ -824,7 +805,7 @@ void LLGLTexMemBar::draw()
     U32 texFetchLatMax = U32(recording.getMax(LLTextureFetch::sTexFetchLatency).value() * 1000.0f);
 
     // Parent LLContainerView already paints the full-rect background; this bar's
-    // required height (see getRequiredRect) covers all eight lines of text below.
+    // required height (see getRequiredRect) covers all seven status lines below.
     // The two video memory lines are formatted into a buffer of the frame's, not a string.
     std::array<char, 384> line;
     {
@@ -841,15 +822,14 @@ void LLGLTexMemBar::draw()
                                           cache_max_usage);
         const std::string_view status(line.data(), std::min(out.size, line.size()));
         widest = llmax(widest, font_mono->getWidth(status));
-        font_mono->renderUTF8(status, 0, 0, v_offset + line_height * 8, text_color, LLFontGL::LEFT, LLFontGL::TOP);
+        font_mono->renderUTF8(status, 0, 0, v_offset + line_height * 7, text_color, LLFontGL::LEFT, LLFontGL::TOP);
     }
 
     text = llformat("Images: %d   Raw: %d (%.2f MB)  Saved: %d (%.2f MB) Aux: %d (%.2f MB)", image_count, raw_image_count, raw_image_bytes_MB,
         saved_raw_image_count, saved_raw_image_bytes_MB,
         aux_raw_image_count, aux_raw_image_bytes_MB);
     widest = llmax(widest, font_mono->getWidth(text));
-    font_mono->renderUTF8(text, 0, 0, v_offset + line_height * 7,
-        text_color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(text, 0, 0, v_offset + line_height * 6, text_color, LLFontGL::LEFT, LLFontGL::TOP);
 
     {
         // What used is made of, each allocation once: the textures of each kind, the render targets with the
@@ -865,7 +845,7 @@ void LLGLTexMemBar::draw()
             vram.mGPUBuffers / MB, vram.total() / MB);
         const std::string_view classes(line.data(), std::min(out.size, line.size()));
         widest = llmax(widest, font_mono->getWidth(classes));
-        font_mono->renderUTF8(classes, 0, 0, v_offset + line_height * 6, text_color, LLFontGL::LEFT, LLFontGL::TOP);
+        font_mono->renderUTF8(classes, 0, 0, v_offset + line_height * 5, text_color, LLFontGL::LEFT, LLFontGL::TOP);
     }
 
     U32 cache_read(0U), cache_write(0U), res_wait(0U);
@@ -881,8 +861,7 @@ void LLGLTexMemBar::draw()
                     cache_write,
                     res_wait);
     widest = llmax(widest, font_mono->getWidth(text));
-    font_mono->renderUTF8(text, 0, 0, v_offset + line_height*5,
-                          text_color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(text, 0, 0, v_offset + line_height * 4, text_color, LLFontGL::LEFT, LLFontGL::TOP);
 
     text = llformat("CacheHitRate: %3.2f Read: %d/%d/%d Decode: %d/%d/%d Fetch: %d/%d/%d",
                     cacheHitRate,
@@ -897,8 +876,7 @@ void LLGLTexMemBar::draw()
                     texFetchLatMax);
 
     widest = llmax(widest, font_mono->getWidth(text));
-    font_mono->renderUTF8(text, 0, 0, v_offset + line_height*4,
-                          text_color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(text, 0, 0, v_offset + line_height * 3, text_color, LLFontGL::LEFT, LLFontGL::TOP);
 
     //----------------------------------------------------------------------------
 
@@ -913,9 +891,8 @@ void LLGLTexMemBar::draw()
                     gTextureList.mCreateTextureList.size());
 
     x_right = 550.0f;
-    font_mono->renderUTF8(text, 0, 0.f, (F32)(v_offset + line_height*3),
-                          text_color, LLFontGL::LEFT, LLFontGL::TOP,
-                          LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, S32_MAX, &x_right);
+    font_mono->renderUTF8(text, 0, 0.f, (F32)(v_offset + line_height * 2), text_color, LLFontGL::LEFT, LLFontGL::TOP, LLFontGL::NORMAL,
+                          LLFontGL::NO_SHADOW, S32_MAX, S32_MAX, &x_right);
 
     F32Kilobits bandwidth(LLAppViewer::getTextureFetch()->getTextureBandwidth());
     F32Kilobits max_bandwidth(LLViewerThrottle::getMaxBandwidthKbps());
@@ -924,8 +901,7 @@ void LLGLTexMemBar::draw()
     text = llformat("BW:%.0f/%.0f",bandwidth.value(), max_bandwidth.value());
     // x_right is the right-edge of the previous main segment; BW is drawn at it.
     widest = llmax(widest, (S32)x_right + font_mono->getWidth(text));
-    font_mono->renderUTF8(text, 0, (S32)x_right, v_offset + line_height*3,
-                          color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(text, 0, (S32)x_right, v_offset + line_height * 2, color, LLFontGL::LEFT, LLFontGL::TOP);
 
     // Mesh status line
     text = llformat("Mesh: Reqs(Tot/Htp/Big): %u/%u/%u Rtr/Err: %u/%u Cread/Cwrite: %u/%u Low/At/High: %d/%d/%d",
@@ -936,70 +912,26 @@ void LLGLTexMemBar::draw()
                     LLMeshRepoThread::sRequestLowWater.load(), LLMeshRepoThread::sRequestWaterLevel.load(),
                     LLMeshRepoThread::sRequestHighWater.load());
     widest = llmax(widest, font_mono->getWidth(text));
-    font_mono->renderUTF8(text, 0, 0, v_offset + line_height*2,
-                          text_color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(text, 0, 0, v_offset + line_height, text_color, LLFontGL::LEFT, LLFontGL::TOP);
 
-    // Header for texture table columns
-    S32 dx1 = 0;
-    if (LLAppViewer::getTextureFetch()->mDebugPause)
-    {
-        LLFontGL::getFontMonospace()->renderUTF8(std::string("!"), 0, title_x1, v_offset + line_height,
-                                         text_color, LLFontGL::LEFT, LLFontGL::TOP);
-        dx1 += char_w;
-    }
-    if (mTextureView->mFreezeView)
-    {
-        LLFontGL::getFontMonospace()->renderUTF8(std::string("*"), 0, title_x1 + dx1, v_offset + line_height,
-                                         text_color, LLFontGL::LEFT, LLFontGL::TOP);
-        dx1 += char_w;
-    }
-    LLFontGL::getFontMonospace()->renderUTF8(title_string1(), 0, title_x1 + dx1, v_offset + line_height, text_color, LLFontGL::LEFT,
-                                             LLFontGL::TOP);
-
-    LLFontGL::getFontMonospace()->renderUTF8(title_string2, 0, title_x2, v_offset + line_height,
-                                     text_color, LLFontGL::LEFT, LLFontGL::TOP);
-
-    LLFontGL::getFontMonospace()->renderUTF8(title_string3, 0, title_x3, v_offset + line_height,
-                                     text_color, LLFontGL::LEFT, LLFontGL::TOP);
-
-    LLFontGL::getFontMonospace()->renderUTF8(title_string4(), 0, title_x4, v_offset + line_height, text_color, LLFontGL::LEFT,
-                                             LLFontGL::TOP);
-
-    // Publish for next frame's required_view_width(). Column-header widths are
-    // captured separately via title_x4 in update_layout(), so we only track the
-    // non-header status lines here.
-    max_status_w = widest;
+    // Publish for next frame's required_view_width().
+    mem_bar_w = widest;
 }
 
 bool LLGLTexMemBar::handleMouseDown(S32 x, S32 y, MASK mask)
-{
-    if (mTextureView)
-    {
-        mTextureView->setFocus(true);
-    }
-    return true;
-}
-
-bool LLGLTexMemBar::handleScrollWheel(S32 x, S32 y, LLScrollDelta delta)
-{ return mTextureView ? mTextureView->handleScrollWheel(x, y, delta) : false; }
+{ return false; }
 
 LLRect LLGLTexMemBar::getRequiredRect()
 {
     LLRect rect;
-    // draw() renders eight lines of text at v_offset + line_height * (1..8).
-    rect.mTop = LLFontGL::getFontMonospace()->getLineHeight() * 8;
+    // draw() renders seven status lines at v_offset + line_height * (1..7).
+    rect.mTop = LLFontGL::getFontMonospace()->getLineHeight() * LLTextureView::MEM_BAR_LINES;
     return rect;
 }
 ////////////////////////////////////////////////////////////////////////////
 
-// The filter and page indicator. A child view rather than text drawn by the
-// parent, for two reasons: LLContainerView::arrange() lays children out from the
-// top down and hides any whose mBottom falls below zero, so anything drawn
-// straight onto the parent's surface at a negative y is off the view entirely;
-// and the header line is already full width with the column headers and the
-// memory bar's own status block, which is what the mem bar's 124-character
-// "Est. Free: ... Cache: ..." line is. So this takes one row of its own, directly
-// under the headers.
+// Filter / page indicator on the top line, and the texture table column headers
+// on the bottom line so headers sit directly above the texture rows.
 class LLTextureStatusBar final : public LLView
 {
 public:
@@ -1014,7 +946,6 @@ public:
 
     void   draw() override;
     bool   handleMouseDown(S32 x, S32 y, MASK mask) override;
-    bool   handleScrollWheel(S32 x, S32 y, LLScrollDelta delta) override;
     LLRect getRequiredRect() override;
 
 private:
@@ -1023,39 +954,38 @@ private:
 
 void LLTextureStatusBar::draw()
 {
-    if (!mTextureView)
-    {
-        return;
-    }
-    const S32 first = mTextureView->mRowCount ? mTextureView->mFirstRow + 1 : 0;
-    const S32 last  = llmin(mTextureView->mFirstRow + mTextureView->rowsPerPage(), mTextureView->mRowCount);
-    // No FROZEN / FETCH-PAUSED flags here: LLGLTexMemBar already draws "*" and
-    // "!" beside the col-1 header for exactly those two states.
-    const bool        focused   = mTextureView->hasFocus();
-    const char*       focus_tag = focused ? "[FOCUSED - Esc to walk]" : "(click to type)";
+    const LLFontGL*   font_mono   = LLFontGL::getFontMonospace();
+    const S32         line_height = font_mono->getLineHeight();
+    const S32         first       = mTextureView->mRowCount ? mTextureView->mFirstRow + 1 : 0;
+    const S32         last        = llmin(mTextureView->mFirstRow + mTextureView->rowsPerPage(), mTextureView->mRowCount);
+    const bool        focused     = mTextureView->hasFocus();
+    const bool        paused      = LLAppViewer::getTextureFetch()->mDebugPause;
+    const bool        frozen      = mTextureView->mFreezeView;
+    const char*       focus_tag   = focused ? "[FOCUSED - Esc to walk]" : "(click here to type)";
     const std::string filter_str = mTextureView->mFilter.empty() ? "(all)" : (mTextureView->mFilter + (focused ? "_" : ""));
-    const std::string line = llformat("[Filter: %s]  [Rows %d-%d of %d]  [Sort: %s]  %s", filter_str.c_str(), first, last,
-                                      mTextureView->mRowCount, mTextureView->mOrderFetch ? "fetch priority" : "virtual area", focus_tag);
-    LLFontGL::getFontMonospace()->renderUTF8(line, 0, 0, getRect().getHeight(), focused ? LLColor4::cyan : LLColor4::white, LLFontGL::LEFT,
-                                             LLFontGL::TOP);
+    const std::string status_line = fmt::format("[Filter: {}]  [Rows {}-{} of {}]  [Sort: {}]{}{}  {}", filter_str, first, last,
+                                                mTextureView->mRowCount, mTextureView->mOrderFetch ? "fetch priority" : "virtual area",
+                                                paused ? "  [PAUSED]" : "", frozen ? "  [FROZEN]" : "", focus_tag);
+    status_bar_w                  = font_mono->getWidth(status_line);
+    font_mono->renderUTF8(status_line, 0, 0, line_height * 2, focused ? LLColor4::cyan : LLColor4::white, LLFontGL::LEFT, LLFontGL::TOP);
+
+    const LLColor4 header_color(1.f, 1.f, 1.f, 0.75f);
+    font_mono->renderUTF8(title_string1(), 0, title_x1, line_height, header_color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(title_string2, 0, title_x2, line_height, header_color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(title_string3, 0, title_x3, line_height, header_color, LLFontGL::LEFT, LLFontGL::TOP);
+    font_mono->renderUTF8(title_string4(), 0, title_x4, line_height, header_color, LLFontGL::LEFT, LLFontGL::TOP);
 }
 
 bool LLTextureStatusBar::handleMouseDown(S32 x, S32 y, MASK mask)
 {
-    if (mTextureView)
-    {
-        mTextureView->setFocus(true);
-    }
+    mTextureView->setFocus(true);
     return true;
 }
-
-bool LLTextureStatusBar::handleScrollWheel(S32 x, S32 y, LLScrollDelta delta)
-{ return mTextureView ? mTextureView->handleScrollWheel(x, y, delta) : false; }
 
 LLRect LLTextureStatusBar::getRequiredRect()
 {
     LLRect rect;
-    rect.mTop = LLFontGL::getFontMonospace()->getLineHeight();
+    rect.mTop = LLFontGL::getFontMonospace()->getLineHeight() * LLTextureView::STATUS_LINES;
     return rect;
 }
 
@@ -1089,15 +1019,6 @@ LLTextureView::~LLTextureView()
     mAvatarTexBar = 0;
 }
 
-typedef std::pair<F32,LLViewerFetchedTexture*> decode_pair_t;
-struct compare_decode_pair
-{
-    bool operator()(const decode_pair_t& a, const decode_pair_t& b) const
-    {
-        return a.first > b.first;
-    }
-};
-
 struct KillView
 {
     void operator()(LLView* viewp)
@@ -1112,9 +1033,14 @@ void LLTextureView::draw()
     if (!mFreezeView)
     {
         // Recompute column positions for the current font, then make sure this
-        // view is wide enough to hold all the content + LLContainerView padding.
+        // view is wide enough to hold all the content + LLContainerView padding,
+        // clamped to the available parent width so it doesn't overflow off-screen.
         update_layout();
-        const S32 req_w = required_view_width();
+        S32 req_w = required_view_width();
+        if (getParent())
+        {
+            req_w = llmin(req_w, llmax(200, getParent()->getRect().getWidth() - getRect().mLeft));
+        }
         if (getRect().getWidth() != req_w)
         {
             LLRect r = getRect();
@@ -1146,8 +1072,55 @@ void LLTextureView::draw()
             mStatusBar = 0;
         }
 
-        typedef std::multiset<decode_pair_t, compare_decode_pair > display_list_t;
-        display_list_t display_image_list;
+        // Collect selected and hovered object textures once per frame rather than
+        // walking the selection for every texture in gTextureList.
+        static std::vector<const LLViewerTexture*> selected_images;
+        static std::vector<const LLViewerTexture*> hovered_images;
+        selected_images.clear();
+        hovered_images.clear();
+
+        if (!mOrderFetch)
+        {
+            if (LLSelectMgr::getInstance())
+            {
+                struct CollectSelected : public LLSelectedTEFunctor
+                {
+                    bool apply(LLViewerObject* object, S32 te) override
+                    {
+                        selected_images.push_back(object->getTEImage(te));
+                        return false;
+                    }
+                } collect_selected;
+                LLSelectMgr::getInstance()->getSelection()->applyToTEs(&collect_selected, false);
+                std::sort(selected_images.begin(), selected_images.end());
+                selected_images.erase(std::unique(selected_images.begin(), selected_images.end()), selected_images.end());
+            }
+
+            if (LLSelectNode* hover_node = LLSelectMgr::instance().getHoverNode())
+            {
+                if (LLViewerObject* objectp = hover_node->getObject())
+                {
+                    const S32 tex_count = objectp->getNumTEs();
+                    for (S32 i = 0; i < tex_count; ++i)
+                    {
+                        hovered_images.push_back(objectp->getTEImage(i));
+                    }
+                    std::sort(hovered_images.begin(), hovered_images.end());
+                    hovered_images.erase(std::unique(hovered_images.begin(), hovered_images.end()), hovered_images.end());
+                }
+            }
+        }
+
+        struct DisplayRow
+        {
+            LLViewerFetchedTexture* imagep;
+            F32                     varea;
+            U32                     fetch_pri;
+            S32                     hilite;
+            bool                    has_fetcher;
+        };
+        static std::vector<DisplayRow> display_rows;
+        display_rows.clear();
 
         if (mPrintList)
         {
@@ -1163,8 +1136,8 @@ void LLTextureView::draw()
                 continue;
             }
 
-            S32 cur_discard = imagep->getDiscardLevel();
-            S32 desired_discard = imagep->mDesiredDiscardLevel;
+            const S32 cur_discard     = imagep->getDiscardLevel();
+            const S32 desired_discard = imagep->mDesiredDiscardLevel;
 
             if (mPrintList)
             {
@@ -1179,92 +1152,31 @@ void LLTextureView::draw()
                         << LL_ENDL;
             }
 
-            if (imagep->getID() == LLAppViewer::getTextureFetch()->mDebugID)
+            if (!matchesFilter(imagep))
             {
-//              static S32 debug_count = 0;
-//              ++debug_count; // for breakpoints
+                continue;
             }
 
-            F32 pri;
-            if (mOrderFetch)
-            {
-                pri = ((F32)imagep->mFetchPriority)/256.f;
-                if (pri <= 0.0f && (imagep->hasGLTexture() || imagep->hasFetcher()))
-                {
-                    pri = 0.0001f;
-                }
-            }
-            else
-            {
-                pri = imagep->getMaxVirtualSize();
-                if (pri <= 0.0f && (imagep->hasGLTexture() || imagep->hasFetcher()))
-                {
-                    pri = 0.0001f;
-                }
-            }
-            pri = llclamp(pri, 0.0f, HIGH_PRIORITY-1.f);
-
+            S32 hilite = 0;
             if (sDebugImages.find(imagep) != sDebugImages.end())
             {
-                pri += 4*HIGH_PRIORITY;
+                hilite = 3;
             }
-
-            if (!mOrderFetch)
+            else if (!mOrderFetch)
             {
-                if (pri < HIGH_PRIORITY && LLSelectMgr::getInstance())
+                const LLViewerTexture* tex_key = imagep;
+                if (std::binary_search(selected_images.begin(), selected_images.end(), tex_key))
                 {
-                    struct f : public LLSelectedTEFunctor
-                    {
-                        LLViewerFetchedTexture* mImage;
-                        f(LLViewerFetchedTexture* image) : mImage(image) {}
-                        virtual bool apply(LLViewerObject* object, S32 te)
-                        {
-                            return (mImage == object->getTEImage(te));
-                        }
-                    } func(imagep);
-                    const bool firstonly = true;
-                    bool match = LLSelectMgr::getInstance()->getSelection()->applyToTEs(&func, firstonly);
-                    if (match)
-                    {
-                        pri += 3*HIGH_PRIORITY;
-                    }
+                    hilite = 2;
                 }
-
-                if (pri < HIGH_PRIORITY && (cur_discard< 0 || desired_discard < cur_discard))
+                else if ((cur_discard < 0 || desired_discard < cur_discard) &&
+                         std::binary_search(hovered_images.begin(), hovered_images.end(), tex_key))
                 {
-                    LLSelectNode* hover_node = LLSelectMgr::instance().getHoverNode();
-                    if (hover_node)
-                    {
-                        LLViewerObject *objectp = hover_node->getObject();
-                        if (objectp)
-                        {
-                            S32 tex_count = objectp->getNumTEs();
-                            for (S32 i = 0; i < tex_count; i++)
-                            {
-                                if (imagep == objectp->getTEImage(i))
-                                {
-                                    pri += 2*HIGH_PRIORITY;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (pri > 0.f && pri < HIGH_PRIORITY)
-                {
-                    if (imagep->mLastPacketTimer.getElapsedTimeF32() < 1.f ||
-                        imagep->mFetchDeltaTime < 0.25f)
-                    {
-                        pri += 1*HIGH_PRIORITY;
-                    }
+                    hilite = 1;
                 }
             }
 
-            if (pri > 0.0f)
-            {
-                display_image_list.insert(std::make_pair(pri, imagep));
-            }
+            display_rows.push_back({ imagep, imagep->getMaxVirtualSize(), imagep->getFetchPriority(), hilite, imagep->hasFetcher() });
         }
 
         if (mPrintList)
@@ -1272,54 +1184,52 @@ void LLTextureView::draw()
             mPrintList = false;
         }
 
-        // Page the list instead of taking the first 50 and letting arrange() push
-        // everything past the bottom of the floater out of sight: the view is
-        // 110px tall, so about six rows were ever visible and there was no way to
-        // reach any others. mFirstRow walks the filtered list in rowsPerPage()
-        // steps, and only that window becomes bars.
-        //
-        // Highlighted rows (hovered or selected object) are always kept, so the
-        // texture you are pointing at cannot scroll out from under you.
+        std::sort(display_rows.begin(), display_rows.end(),
+                  [order_fetch = mOrderFetch](const DisplayRow& a, const DisplayRow& b)
+                  {
+                      if (a.hilite != b.hilite)
+                      {
+                          return a.hilite > b.hilite;
+                      }
+                      if (order_fetch)
+                      {
+                          if (a.has_fetcher != b.has_fetcher)
+                          {
+                              return a.has_fetcher > b.has_fetcher;
+                          }
+                          if (a.fetch_pri != b.fetch_pri)
+                          {
+                              return a.fetch_pri > b.fetch_pri;
+                          }
+                          if (a.varea != b.varea)
+                          {
+                              return a.varea > b.varea;
+                          }
+                      }
+                      else
+                      {
+                          if (a.varea != b.varea)
+                          {
+                              return a.varea > b.varea;
+                          }
+                          if (a.has_fetcher != b.has_fetcher)
+                          {
+                              return a.has_fetcher > b.has_fetcher;
+                          }
+                      }
+                      return a.imagep->getID() < b.imagep->getID();
+                  });
+
         const S32 page = rowsPerPage();
+        mRowCount      = static_cast<S32>(display_rows.size());
         setFirstRow(mFirstRow);
-        mRowCount = 0;
-
-        S32 index       = 0; // position among rows that passed the filter
-        S32 count       = 0; // bars actually created
         mNumTextureBars = 0;
-        for (display_list_t::iterator iter = display_image_list.begin();
-             iter != display_image_list.end(); iter++)
+
+        const S32 end = llmin(mFirstRow + page, mRowCount);
+        for (S32 i = mFirstRow; i < end; ++i)
         {
-            LLViewerFetchedTexture* imagep = iter->second;
-            if (!matchesFilter(imagep))
-            {
-                continue;
-            }
-
-            S32 hilite = 0;
-            F32 pri = iter->first;
-            if (pri >= 1 * HIGH_PRIORITY)
-            {
-                hilite = (S32)((pri+1) / HIGH_PRIORITY) - 1;
-            }
-
-            const bool in_page = index >= mFirstRow && count < page;
-            index++;
-            mRowCount++;
-
-            if (in_page || hilite)
-            {
-                if (addBar(imagep, hilite))
-                {
-                    count++;
-                }
-            }
+            addBar(display_rows[i].imagep, display_rows[i].hilite);
         }
-
-        if (mOrderFetch)
-            sortChildren(LLTextureBar::sort_fetch());
-        else
-            sortChildren(LLTextureBar::sort());
 
         LLGLTexMemBar::Params tmbp;
         LLRect tmbr;
@@ -1338,13 +1248,6 @@ void LLTextureView::draw()
         mStatusBar = LLUICtrlFactory::create<LLTextureStatusBar>(sbp);
         addChild(mStatusBar);
 
-        // Front of the child list is the TOP of the view: arrange() places the
-        // first child highest. Rows were added before these two, so putting the
-        // mem bar last here yields [mem bar, status bar, rows...] -- headers,
-        // then the filter line, then the rows.
-        sendChildToFront(mStatusBar);
-        sendChildToFront(mGLTexMemBar);
-
         LLAvatarTexBar::Params atbp;
         LLRect atbr;
         atbp.name("gl avatartex bar");
@@ -1352,6 +1255,11 @@ void LLTextureView::draw()
         atbp.rect(atbr);
         mAvatarTexBar = LLUICtrlFactory::create<LLAvatarTexBar>(atbp);
         addChild(mAvatarTexBar);
+
+        // Front of the child list is the TOP of the view: arrange() places the
+        // first child highest, yielding [avatar bar, mem bar, status+headers, rows...].
+        sendChildToFront(mStatusBar);
+        sendChildToFront(mGLTexMemBar);
         sendChildToFront(mAvatarTexBar);
 
         reshape(getRect().getWidth(), getRect().getHeight(), true);
@@ -1381,22 +1289,23 @@ bool LLTextureView::matchesFilter(const LLViewerFetchedTexture* imagep) const
     {
         return true;
     }
-    std::string id;
-    imagep->getID().toString(id);
-    return id.find(mFilter) != std::string::npos;
+    char id_buf[UUID_STR_LENGTH];
+    imagep->getID().to_chars(id_buf);
+    return std::string_view(id_buf, UUID_STR_SIZE).find(mFilter) != std::string_view::npos;
 }
 
 S32 LLTextureView::rowsPerPage() const
 {
-    const S32 line     = LLFontGL::getFontMonospace()->getLineHeight();
-    const S32 row_cost = line + CHILD_GAP;
+    const S32 line        = LLFontGL::getFontMonospace()->getLineHeight();
+    const S32 row_cost    = llmax(line, 8) + CHILD_GAP;
+    const S32 header_cost = (MEM_BAR_LINES * line + CHILD_GAP) + (STATUS_LINES * line + CHILD_GAP) + (avatar_bar_height() + CHILD_GAP);
     // LLContainerView::arrange() shrink-wraps this view's rect around its current
     // children, so getRect().getHeight() collapses to whatever rows were added on
     // the previous frame. To avoid a feedback loop that collapses page capacity
     // to 1, derive available height from the parent window's bounds: LLDebugView
     // anchors this view at (height - 60) down to 110px above the bottom bar.
     const S32 max_view_h = getParent() ? llmax(200, getParent()->getRect().getHeight() - 170) : llmax(200, getRect().mTop - 110);
-    const S32 usable     = max_view_h - row_cost * (MEM_BAR_LINES + STATUS_LINES);
+    const S32 usable     = max_view_h - header_cost;
     return llmax(1, usable / llmax(1, row_cost));
 }
 
@@ -1499,10 +1408,11 @@ bool LLTextureView::handleUnicodeCharHere(llwchar uni_char)
         return true;
     }
 
-    // A bare printable character extends the filter. UUIDs are hex, so nothing
-    // else is accepted -- silently swallowing other keys would leave the view
-    // looking frozen when it is merely ignoring you.
-    if ((uni_char >= '0' && uni_char <= '9') || (uni_char >= 'a' && uni_char <= 'f') || (uni_char >= 'A' && uni_char <= 'F'))
+    // A bare printable character extends the filter. UUIDs are hex + hyphen, so
+    // nothing else is accepted -- silently swallowing other keys would leave the
+    // view looking frozen when it is merely ignoring you.
+    if ((uni_char >= '0' && uni_char <= '9') || (uni_char >= 'a' && uni_char <= 'f') || (uni_char >= 'A' && uni_char <= 'F') ||
+        uni_char == '-')
     {
         // LLUUID::toString() emits lowercase hex and matchesFilter compares
         // case-sensitively against it, so the keystroke has to be folded or
@@ -1541,7 +1451,6 @@ bool LLTextureView::addBar(LLViewerFetchedTexture *imagep, S32 hilite)
 
 bool LLTextureView::handleMouseDown(S32 x, S32 y, MASK mask)
 {
-    setFocus(true);
     if ((mask & (MASK_CONTROL|MASK_SHIFT|MASK_ALT)) == (MASK_ALT|MASK_SHIFT))
     {
         mPrintList = true;
@@ -1562,8 +1471,7 @@ bool LLTextureView::handleMouseDown(S32 x, S32 y, MASK mask)
         mOrderFetch = !mOrderFetch;
         return true;
     }
-    LLView::handleMouseDown(x, y, mask);
-    return true;
+    return LLView::handleMouseDown(x, y, mask);
 }
 
 bool LLTextureView::handleMouseUp(S32 x, S32 y, MASK mask)
@@ -1578,6 +1486,21 @@ void LLTextureView::setVisible(bool visible)
         setFocus(false);
     }
     LLContainerView::setVisible(visible);
+}
+
+void LLTextureView::setFocus(bool b)
+{
+    if (b)
+    {
+        if (getEnabled() && !hasFocus())
+        {
+            gFocusMgr.setKeyboardFocus(this);
+        }
+    }
+    else if (gFocusMgr.childHasKeyboardFocus(this))
+    {
+        gFocusMgr.setKeyboardFocus(nullptr);
+    }
 }
 
 bool LLTextureView::handleScrollWheel(S32 x, S32 y, LLScrollDelta delta)

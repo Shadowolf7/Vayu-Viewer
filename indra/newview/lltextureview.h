@@ -53,6 +53,7 @@ public:
 
     void draw() override;
     void setVisible(bool visible) override;
+    void setFocus(bool b) override;
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleMouseUp(S32 x, S32 y, MASK mask) override;
     bool handleScrollWheel(S32 x, S32 y, LLScrollDelta delta) override;
@@ -79,11 +80,11 @@ private:
     void scrollBy(S32 rows);
     void setFirstRow(S32 row);
 
-    // Children laid out above the rows: LLGLTexMemBar reserves eight lines for
-    // its status block and the column headers, LLTextureStatusBar one for the
-    // filter and page indicator.
-    static constexpr S32 MEM_BAR_LINES = 8;
-    static constexpr S32 STATUS_LINES  = 1;
+    // Children laid out above the rows: LLGLTexMemBar reserves seven lines for
+    // its status block, LLTextureStatusBar two for the filter/page indicator
+    // and the table column headers.
+    static constexpr S32 MEM_BAR_LINES = 7;
+    static constexpr S32 STATUS_LINES  = 2;
     // LLContainerView::arrange() reserves this between every child, so it is part
     // of what a row costs, not decoration.
     static constexpr S32 CHILD_GAP = 2;
