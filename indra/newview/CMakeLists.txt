@@ -1016,6 +1016,7 @@ if(AL_BUILD_VIEWER)
     rlvinventory.cpp
     rlvlocks.cpp
     rlvui.cpp
+    vayumouselookstabilizer.cpp
   )
 
   set(
@@ -1920,6 +1921,7 @@ if(AL_BUILD_VIEWER)
     rlvmodifiers.h
     rlvui.h
     roles_constants.h
+    vayumouselookstabilizer.h
   )
 
   # Discord rich presence, over the SDK from the private registry.
@@ -2684,6 +2686,7 @@ if(AL_BUILD_TESTS)
       tests/llvocache_test.cpp
       tests/lutcube_test.cpp
       tests/noise_test.cpp
+      tests/vayumouselookstabilizer_test.cpp
     UNIT
       alagentlocationformat.cpp
       alapplinks.cpp
@@ -2764,6 +2767,7 @@ if(AL_BUILD_TESTS)
       llviewercontrollistener.cpp
       lutcube.cpp
       noise.cpp
+      vayumouselookstabilizer.cpp
     LIBRARIES llui alscript ll::slua llxml ${test_libs}
     SUPPORT
       newview_test_fakes

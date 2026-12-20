@@ -34,6 +34,7 @@
 #include "llgamecontrol.h"          // LLGameControl::FLYCAM_NUM_CHANNELS
 #include "llhudeffectlookat.h"      // EPointAtType
 #include "llhudeffectpointat.h"     // ELookAtType
+#include "vayumouselookstabilizer.h"
 
 class LLPickInfo;
 class LLVOAvatarSelf;
@@ -159,6 +160,9 @@ public:
     bool            calcCameraMinDistance(F32 &obj_min_distance);
     void            clearCameraLag() { mCameraLag.clearVec(); }
     const LLVector3& getCameraUpVector() const { return mCameraUpVector; }
+    bool             isMouselookFrameWorldSpace() const { return mMouselookFrameIsWorldSpace; }
+    void             syncMouselookStabilizer(bool active);
+
 private:
     LLVector3       getAvatarRootPosition();
     void            setCameraSmoothingLastPositionGlobal(const LLVector3d& camera_position_global);
@@ -177,6 +181,9 @@ private:
     bool            mCameraSmoothingStop;
     LLVector3       mCameraLag;                     // Third person camera lag
     LLVector3       mCameraUpVector;                // Camera's up direction in world coordinates (determines the 'roll' of the view)
+    VayuMouselookStabilizer         mMouselookStabilizer;
+    VayuMouselookStabilizer::Output mStabilizerOutput;
+    bool                            mMouselookFrameIsWorldSpace{ false };
 
     //--------------------------------------------------------------------
     // Follow

@@ -1261,6 +1261,39 @@ void LLAgentCamera::updateLookAt(const S32 mouse_x, const S32 mouse_y)
 
 extern bool gCubeSnapshot;
 
+void LLAgentCamera::syncMouselookStabilizer(bool active)
+{
+    if (active && !mMouselookFrameIsWorldSpace)
+    {
+        if (!isAgentAvatarValid() || !gAgentAvatarp->getParent())
+        {
+            return;
+        }
+        LLVector3 at_world          = LLViewerCamera::getInstance()->getAtAxis();
+        mMouselookFrameIsWorldSpace = true;
+        gAgent.resetAxes(at_world);
+        LLViewerObject* parent = static_cast<LLViewerObject*>(gAgentAvatarp->getParent());
+        mMouselookStabilizer.seed(parent->getID(), parent->getRenderRotation(), gAgentAvatarp->getRenderRotation());
+        mStabilizerOutput = {};
+    }
+    else if (!active && mMouselookFrameIsWorldSpace)
+    {
+        LLVector3 at_world          = gAgent.getFrameAgent().getAtAxis();
+        mMouselookFrameIsWorldSpace = false;
+        mMouselookStabilizer.reset();
+        mStabilizerOutput = {};
+        if (isAgentAvatarValid() && gAgentAvatarp->getParent())
+        {
+            LLViewerObject* root_object = static_cast<LLViewerObject*>(gAgentAvatarp->getRoot());
+            if (!root_object || !root_object->flagCameraDecoupled())
+            {
+                LLQuaternion parent_rot = static_cast<LLViewerObject*>(gAgentAvatarp->getParent())->getRenderRotation();
+                gAgent.resetAxes(at_world * ~parent_rot);
+            }
+        }
+    }
+}
+
 //-----------------------------------------------------------------------------
 // updateCamera()
 //-----------------------------------------------------------------------------
@@ -1288,26 +1321,50 @@ void LLAgentCamera::updateCamera()
 
     validateFocusObject();
 
-    if (isAgentAvatarValid() &&
-        gAgentAvatarp->isSitting() &&
-        camera_mode == CAMERA_MODE_MOUSELOOK)
+    const bool want_stabilized = (mCameraMode == CAMERA_MODE_MOUSELOOK) && LLAgent::isMouselookTiltDecoupled();
+    syncMouselookStabilizer(want_stabilized);
+
+    if (mMouselookFrameIsWorldSpace)
     {
-        static LLCachedControl<bool> decouple_vehicle_tilt(gSavedSettings, "VayuMouselookDecoupleVehicleTilt", false);
-        if (decouple_vehicle_tilt && LLAgent::isSeatedOnVehicle())
+        static LLCachedControl<F32>  roll_lock(gSavedSettings, "VayuMouselookRollLock", 85.f);
+        static LLCachedControl<F32>  pitch_stabilization(gSavedSettings, "VayuMouselookPitchStabilization", 75.f);
+        static LLCachedControl<bool> look_to_apex(gSavedSettings, "VayuMouselookLookToApex", false);
+        static LLCachedControl<F32>  look_to_apex_max_angle(gSavedSettings, "VayuMouselookLookToApexMaxAngle", 10.f);
+
+        VayuMouselookStabilizer::Config cfg;
+        cfg.mRollLockPercent       = roll_lock;
+        cfg.mPitchStabilizePercent = pitch_stabilization;
+        cfg.mLookToApexEnabled     = look_to_apex;
+        cfg.mLookToApexMaxDeg      = look_to_apex_max_angle;
+
+        LLViewerObject* parent = static_cast<LLViewerObject*>(gAgentAvatarp->getParent());
+        mStabilizerOutput      = mMouselookStabilizer.step(parent->getID(),
+                                                           parent->getRenderRotation(),
+                                                           gAgentAvatarp->getRenderRotation(),
+                                                           gAgent.getFrameAgent().getAtAxis(),
+                                                           gFrameDTClamped,
+                                                           cfg);
+
+        if (fabsf(mStabilizerOutput.mYawDeltaRad) > 1e-6f)
         {
-            // Derive "up" from the vehicle's rotation with roll stripped out via orthonormal
-            // vector projection, so the horizon doesn't bank with the vehicle while heading
-            // and pitch still track it. Must match the roll-stripping in
-            // calcFocusPositionTargetGlobal() so the look and up vectors agree.
-            LLQuaternion vehicle_rot = ((LLViewerObject*)gAgentAvatarp->getParent())->getRenderRotation();
-            LLQuaternion vehicle_rot_no_roll = LLAgent::getRollFreeRotation(vehicle_rot);
-            mCameraUpVector = LLVector3::z_axis * vehicle_rot_no_roll;
+            gAgent.rotate(mStabilizerOutput.mYawDeltaRad, 0.f, 0.f, 1.f);
         }
-        else
+        if (fabsf(mStabilizerOutput.mPitchDeltaRad) > 1e-6f)
         {
-            //changed camera_skyward to the new global "mCameraUpVector"
-            mCameraUpVector = mCameraUpVector * gAgentAvatarp->getRenderRotation();
+            gAgent.pitch(mStabilizerOutput.mPitchDeltaRad);
         }
+
+        LLVector3 cam_at = gAgent.getFrameAgent().getAtAxis();
+        if (fabsf(mStabilizerOutput.mLookToApexYawRad) > 1e-5f)
+        {
+            cam_at = cam_at * LLQuaternion(mStabilizerOutput.mLookToApexYawRad, LLVector3::z_axis);
+        }
+        mCameraUpVector = VayuMouselookStabilizer::computeCameraUp(cam_at, mStabilizerOutput.mCameraRollRad);
+    }
+    else if (isAgentAvatarValid() && gAgentAvatarp->isSitting() && camera_mode == CAMERA_MODE_MOUSELOOK)
+    {
+        // changed camera_skyward to the new global "mCameraUpVector"
+        mCameraUpVector = mCameraUpVector * gAgentAvatarp->getRenderRotation();
     }
 
     if (cameraThirdPerson() && (mFocusOnAvatar || mAllowChangeToFollow) && LLFollowCamMgr::getInstance()->getActiveFollowCamParams())
@@ -1771,18 +1828,19 @@ LLVector3d LLAgentCamera::calcFocusPositionTargetGlobal()
     {
         LLVector3d at_axis(1.0, 0.0, 0.0);
         LLQuaternion agent_rot = gAgent.getFrameAgent().getQuaternion();
-        if (isAgentAvatarValid() && gAgentAvatarp->getParent())
+        if (mMouselookFrameIsWorldSpace)
+        {
+            if (fabsf(mStabilizerOutput.mLookToApexYawRad) > 1e-5f)
+            {
+                agent_rot *= LLQuaternion(mStabilizerOutput.mLookToApexYawRad, LLVector3::z_axis);
+            }
+        }
+        else if (isAgentAvatarValid() && gAgentAvatarp->getParent())
         {
             LLViewerObject* root_object = (LLViewerObject*)gAgentAvatarp->getRoot();
-            static LLCachedControl<bool> decouple_vehicle_tilt(gSavedSettings, "VayuMouselookDecoupleVehicleTilt", false);
             if (!root_object->flagCameraDecoupled())
             {
-                LLQuaternion vehicle_rot = ((LLViewerObject*)(gAgentAvatarp->getParent()))->getRenderRotation();
-                if (decouple_vehicle_tilt && LLAgent::isSeatedOnVehicle())
-                {
-                    vehicle_rot = LLAgent::getRollFreeRotation(vehicle_rot);
-                }
-                agent_rot *= vehicle_rot;
+                agent_rot *= ((LLViewerObject*)(gAgentAvatarp->getParent()))->getRenderRotation();
             }
         }
         at_axis = at_axis * agent_rot;

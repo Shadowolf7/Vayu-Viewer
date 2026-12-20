@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<panel
+ border="true"
+ follows="left|top|right|bottom"
+ height="435"
+ label="Mouselook Camera"
+ layout="topleft"
+ left="102"
+ name="mlook_camera_panel"
+ top="1"
+ width="517">
+  <text
+   follows="left|top"
+   type="string"
+   length="1"
+   height="15"
+   layout="topleft"
+   left="75"
+   name="vehicle_head_stab_lbl"
+   width="300"
+   top_pad="15">
+    Vehicle Head Stabilization:
+  </text>
+  <check_box
+   control_name="VayuMouselookDecoupleVehicleTilt"
+   follows="left|top"
+   height="20"
+   label="Stabilize mouselook horizon while seated"
+   layout="topleft"
+   left="80"
+   name="vayu_mlook_decouple_vehicle_tilt"
+   tool_tip="Keeps the mouselook view gravity-aligned while tracking vehicle turns, smoothing pitch bumps, and damping horizon roll."
+   top_pad="5"
+   width="350" />
+  <panel
+   enabled_control="VayuMouselookDecoupleVehicleTilt"
+   follows="left|top|right"
+   height="135"
+   layout="topleft"
+   left="96"
+   name="vayu_mlook_stabilizer_options_panel"
+   top_pad="6"
+   width="400">
+    <text
+     type="string"
+     length="1"
+     follows="left|top"
+     height="15"
+     layout="topleft"
+     left="0"
+     name="mlook_roll_lock_lbl"
+     top_pad="4"
+     width="160"
+     wrap="true">
+      Horizon roll lock (%):
+    </text>
+    <slider
+     control_name="VayuMouselookRollLock"
+     follows="left|top"
+     height="15"
+     layout="topleft"
+     show_text="false"
+     left_pad="4"
+     max_val="100"
+     min_val="0"
+     increment="5"
+     name="mlook_roll_lock_slider"
+     tool_tip="100% keeps the horizon strictly level. 0% follows the vehicle's full roll."
+     top_delta="0"
+     width="130" />
+    <spinner
+     control_name="VayuMouselookRollLock"
+     follows="left|top"
+     height="20"
+     label=""
+     label_width="0"
+     left_pad="6"
+     decimal_digits="0"
+     layout="topleft"
+     max_val="100"
+     min_val="0"
+     increment="5"
+     name="mlook_roll_lock_spinner"
+     top_delta="-3"
+     width="55" />
+    <text
+     type="string"
+     length="1"
+     follows="left|top"
+     height="15"
+     layout="topleft"
+     left="0"
+     name="mlook_pitch_stab_lbl"
+     top_pad="12"
+     width="160"
+     wrap="true">
+      Pitch stabilization (%):
+    </text>
+    <slider
+     control_name="VayuMouselookPitchStabilization"
+     follows="left|top"
+     height="15"
+     layout="topleft"
+     show_text="false"
+     left_pad="4"
+     max_val="100"
+     min_val="0"
+     increment="5"
+     name="mlook_pitch_stab_slider"
+     tool_tip="0% follows chassis pitch rigidly. Values between 1% and 99% filter out fast bumps while following sustained slopes. 100% locks pitch level."
+     top_delta="0"
+     width="130" />
+    <spinner
+     control_name="VayuMouselookPitchStabilization"
+     follows="left|top"
+     height="20"
+     label=""
+     label_width="0"
+     left_pad="6"
+     decimal_digits="0"
+     layout="topleft"
+     max_val="100"
+     min_val="0"
+     increment="5"
+     name="mlook_pitch_stab_spinner"
+     top_delta="-3"
+     width="55" />
+    <check_box
+     control_name="VayuMouselookLookToApex"
+     follows="left|top"
+     height="20"
+     label="Look to Apex (turn view into corners)"
+     layout="topleft"
+     left="0"
+     name="vayu_mlook_look_to_apex"
+     tool_tip="Adds a smoothed yaw offset into the turn proportional to the vehicle's yaw rate."
+     top_pad="12"
+     width="330" />
+    <text
+     enabled_control="VayuMouselookLookToApex"
+     type="string"
+     length="1"
+     follows="left|top"
+     height="15"
+     layout="topleft"
+     left="16"
+     name="mlook_look_to_apex_max_lbl"
+     top_pad="8"
+     width="144"
+     wrap="true">
+      Max angle (°):
+    </text>
+    <slider
+     control_name="VayuMouselookLookToApexMaxAngle"
+     enabled_control="VayuMouselookLookToApex"
+     follows="left|top"
+     height="15"
+     layout="topleft"
+     show_text="false"
+     left_pad="4"
+     max_val="25"
+     min_val="0"
+     increment="1"
+     name="mlook_look_to_apex_max_slider"
+     tool_tip="Maximum yaw angle in degrees turned into a corner at high yaw rates."
+     top_delta="0"
+     width="130" />
+    <spinner
+     control_name="VayuMouselookLookToApexMaxAngle"
+     enabled_control="VayuMouselookLookToApex"
+     follows="left|top"
+     height="20"
+     label=""
+     label_width="0"
+     left_pad="6"
+     decimal_digits="0"
+     layout="topleft"
+     max_val="25"
+     min_val="0"
+     increment="1"
+     name="mlook_look_to_apex_max_spinner"
+     top_delta="-3"
+     width="55" />
+  </panel>
+  <text
+   follows="left|top"
+   type="string"
+   length="1"
+   height="15"
+   layout="topleft"
+   left="75"
+   name="eye_height_offset_section_lbl"
+   width="300"
+   top_pad="20">
+    Eye Height Offset:
+  </text>
+  <check_box
+   control_name="VayuMouselookEyeHeightOffsetEnabled"
+   follows="left|top"
+   height="20"
+   label="Apply mouselook eye height offset"
+   layout="topleft"
+   left="80"
+   name="vayu_mlook_eye_height_offset_enabled"
+   tool_tip="Lets you switch the eye height offset below off without losing the value you've dialed in."
+   top_pad="5"
+   width="330" />
+  <text
+   enabled_control="VayuMouselookEyeHeightOffsetEnabled"
+   type="string"
+   length="1"
+   follows="left|top"
+   height="15"
+   layout="topleft"
+   left="96"
+   name="mlook_eye_height_offset_lbl"
+   top_pad="8"
+   width="160"
+   wrap="true">
+    Eye height offset (m):
+  </text>
+  <slider
+   control_name="VayuMouselookEyeHeightOffset"
+   enabled_control="VayuMouselookEyeHeightOffsetEnabled"
+   follows="left|top"
+   height="15"
+   layout="topleft"
+   show_text="false"
+   left_pad="4"
+   max_val="0.3"
+   min_val="-0.3"
+   increment="0.01"
+   name="mlook_eye_height_offset_slider"
+   top_delta="0"
+   width="130" />
+  <spinner
+   enabled_control="VayuMouselookEyeHeightOffsetEnabled"
+   top_delta="-3"
+   height="20"
+   label=""
+   label_width="0"
+   left_pad="6"
+   decimal_digits="2"
+   follows="left|top"
+   layout="topleft"
+   max_val="0.3"
+   min_val="-0.3"
+   width="55"
+   increment="0.01"
+   name="mlook_eye_height_offset_spinner"
+   control_name="VayuMouselookEyeHeightOffset"/>
+</panel>

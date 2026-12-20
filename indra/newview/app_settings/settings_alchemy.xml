@@ -2072,13 +2072,57 @@
         <key>VayuMouselookDecoupleVehicleTilt</key>
         <map>
             <key>Comment</key>
-            <string>Keep the mouselook view level instead of banking with a vehicle's roll while seated</string>
+            <string>Stabilize the mouselook horizon and pitch while seated on a vehicle</string>
             <key>Persist</key>
             <integer>1</integer>
             <key>Type</key>
             <string>Boolean</string>
             <key>Value</key>
             <integer>1</integer>
+        </map>
+        <key>VayuMouselookRollLock</key>
+        <map>
+            <key>Comment</key>
+            <string>Percent horizon roll lock in stabilized seated mouselook (100 = strictly level horizon, 0 = full vehicle roll)</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>F32</string>
+            <key>Value</key>
+            <real>85.0</real>
+        </map>
+        <key>VayuMouselookPitchStabilization</key>
+        <map>
+            <key>Comment</key>
+            <string>Percent pitch stabilization in stabilized seated mouselook (0 = rigid chassis pitch, 1-99 = smooth bump rejection with slope follow, 100 = pure horizon pitch lock)</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>F32</string>
+            <key>Value</key>
+            <real>75.0</real>
+        </map>
+        <key>VayuMouselookLookToApex</key>
+        <map>
+            <key>Comment</key>
+            <string>Add a smoothed visual yaw offset into turns while seated in stabilized mouselook</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>0</integer>
+        </map>
+        <key>VayuMouselookLookToApexMaxAngle</key>
+        <map>
+            <key>Comment</key>
+            <string>Maximum Look-to-Apex turn-in yaw offset in degrees</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>F32</string>
+            <key>Value</key>
+            <real>10.0</real>
         </map>
         <key>VayuMouselookEyeHeightOffset</key>
         <map>

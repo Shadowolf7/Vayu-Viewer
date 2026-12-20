@@ -32,5 +32,11 @@
 				filename="panel_preferences_move_mlook.xml"
 				layout="topleft"
 				follows="all" />
+			<panel
+				label="Mouselook Camera"
+				name="mlook_camera_panel"
+				filename="panel_preferences_move_mlook_camera.xml"
+				layout="topleft"
+				follows="all" />
 	</tab_container>
 </panel>
