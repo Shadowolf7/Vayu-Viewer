@@ -48,26 +48,15 @@
 # define LL_SSE42 1
 #elif !defined(__clang__) && (defined(__MSVC_VER__) || defined(_MSC_VER))
 # include <immintrin.h>
-// Note: MSVC does not define any of __SS*__
-// We define __SSE__ and __SSE2__ here (since all viewer builds are now 64 bits
-// ones and therefore always got both), but we do not really care as far as
-// actual optimizations are concerned: the only place where they are tested is
-// in llfloaterabout.cpp to display what maths intrinsics have been generated
-// by the compiler itself (and the MSVC build options do include SSE2 maths
-// generation).
-# ifndef __SSE__
-#  define __SSE__ 1
-# endif
-# ifndef __SSE2__
-#  define __SSE2__ 1
-# endif
-// When AVX is here, so should be SS(S)E 3 and SSE 4...
+// MSVC does not define GCC/Clang's __SSE*__ macros; do not spoof them here,
+// as third-party headers (e.g. simdjson 5.2+) treat defined(__SSE2__) as
+// permission to call GCC/Clang builtins such as __builtin_ctz().
 # if defined(__AVX__)
-#  define __SSE3__ 1
-#  define __SSSE3__ 1
-#  define __SSE4_1__ 1
-#  define __SSE4_2__ 1
-#  define __SSE4A__ 1
+#define LL_SSE3  1
+#define LL_SSSE3 1
+#define LL_SSE41 1
+#define LL_SSE42 1
+#define LL_SSE4A 1
 # endif
 #else
 # include <immintrin.h>

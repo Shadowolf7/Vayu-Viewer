@@ -14,7 +14,7 @@
 # Included from newview/CMakeLists.txt after ViewerInstall.cmake.
 include_guard()
 
-set(al_velopack_authors "Alchemy Viewer Project")
+set(al_velopack_authors "Vayu Viewer Project")
 set(al_velopack_splash_color "#00a5dc")
 set(al_velopack_version "${VIEWER_SHORT_VERSION}-${VIEWER_VERSION_REVISION}")
 # An installed viewer updates from releases.<channel>.json, so each platform
@@ -33,7 +33,7 @@ elseif(LINUX)
   # The AppImage runs the tree's launcher; ViewerAppDir.cmake lays out the
   # AppDir around the installed tree.
   set(al_velopack_title "${AL_APP_NAME}")
-  set(al_velopack_main_exe alchemy)
+  set(al_velopack_main_exe vayu)
   set(al_velopack_os linux)
 endif()
 
@@ -45,7 +45,13 @@ if(al_velopack_os)
   else()
     set(al_velopack_runtime ${al_velopack_os}-x64)
   endif()
-  set(al_velopack_channel ${al_velopack_runtime})
+  if(WINDOWS AND NOT BUILD_TARGET_IS_ARM64)
+    # Keep Windows x64 on the default "win" channel so Vayu_Beta_1 installs
+    # (which query releases.win.json) continue to auto-update directly.
+    set(al_velopack_channel win)
+  else()
+    set(al_velopack_channel ${al_velopack_runtime})
+  endif()
   set(
     al_package_env
     "velopack_pack_id=${AL_APP_NAME_ONEWORD}
@@ -76,7 +82,7 @@ velopack_splash_color=${al_velopack_splash_color}
 else()
   set(al_package_env "")
 endif()
-set(AL_SOURCE_PACKAGE_NAME "Alchemy_${al_package_version}_src")
+set(AL_SOURCE_PACKAGE_NAME "Vayu_${al_package_version}_src")
 file(
   CONFIGURE
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/package.env"
@@ -98,8 +104,8 @@ set(CPACK_PACKAGE_VERSION "${VIEWER_SHORT_VERSION}.${VIEWER_VERSION_REVISION}")
 set(CPACK_PACKAGE_VERSION_MAJOR "${VIEWER_VERSION_MAJOR}")
 set(CPACK_PACKAGE_VERSION_MINOR "${VIEWER_VERSION_MINOR}")
 set(CPACK_PACKAGE_VERSION_PATCH "${VIEWER_VERSION_PATCH}")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Alchemy Viewer, a client for Second Life")
-set(CPACK_PACKAGE_HOMEPAGE_URL "https://www.alchemyviewer.org")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Vayu Viewer, a client for Second Life")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/Shadowolf7/Vayu-Viewer")
 set(CPACK_PACKAGE_CHECKSUM SHA256)
 set(CPACK_VERBATIM_VARIABLES ON)
 set(CPACK_ARCHIVE_THREADS 0)

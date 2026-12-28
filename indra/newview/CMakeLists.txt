@@ -912,7 +912,7 @@ if(AL_BUILD_VIEWER)
     llurllineeditorctrl.cpp
     llurlwhitelist.cpp
     llversioninfo.cpp
-    #    llvvmquery.cpp
+    llvvmquery.cpp
     llviewchildren.cpp
     llviewerassetstats.cpp
     llviewerassetstorage.cpp
@@ -1815,7 +1815,7 @@ if(AL_BUILD_VIEWER)
     llurllineeditorctrl.h
     llurlwhitelist.h
     llversioninfo.h
-    #    llvvmquery.h
+    llvvmquery.h
     llviewchildren.h
     llviewerassetstats.h
     llviewerassetstorage.h

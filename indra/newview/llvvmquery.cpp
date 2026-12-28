@@ -144,18 +144,37 @@ namespace
         }
 #endif
 
-        // Determine target asset feed and installer extension for this platform
+        // Determine target asset feed, architecture token, and installer extension for this platform
 #if LL_WINDOWS
+#if defined(_M_ARM64) || defined(__aarch64__)
+        const std::string target_feed = "releases.win-arm64.json";
+        const std::string arch_token  = "arm64";
+#else
         const std::string target_feed = "releases.win.json";
-        const std::string installer_ext = ".exe";
+        const std::string arch_token  = "x86_64";
+#endif
+        const std::string installer_ext = "_Setup.exe";
 #elif LL_DARWIN
-        const std::string target_feed = "releases.osx.json";
+#if defined(__aarch64__) || defined(__arm64__)
+        const std::string target_feed = "releases.osx-arm64.json";
+        const std::string arch_token  = "arm64";
+#else
+        const std::string target_feed = "releases.osx-x64.json";
+        const std::string arch_token  = "x86_64";
+#endif
         const std::string installer_ext = ".dmg";
 #elif LL_LINUX
-        const std::string target_feed = "releases.linux.json";
+#if defined(__aarch64__) || defined(__arm64__)
+        const std::string target_feed = "releases.linux-arm64.json";
+        const std::string arch_token  = "arm64";
+#else
+        const std::string target_feed = "releases.linux-x64.json";
+        const std::string arch_token  = "x86_64";
+#endif
         const std::string installer_ext = ".tar.xz";
 #else
         const std::string target_feed = "";
+        const std::string arch_token    = "";
         const std::string installer_ext = "";
 #endif
 
@@ -209,6 +228,12 @@ namespace
 
         for (simdjson::dom::element release : releases)
         {
+            bool is_draft = false;
+            if (release["draft"].get(is_draft) == simdjson::SUCCESS && is_draft)
+            {
+                continue;
+            }
+
             std::string_view tag;
             if (release["tag_name"].get(tag) != simdjson::SUCCESS)
                 continue;
@@ -232,9 +257,11 @@ namespace
                 {
                     continue; // Stable user doesn't want prereleases
                 }
-                if (is_beta_channel && is_prerelease && tag_lower.find("alpha") != std::string::npos)
+                if (is_beta_channel && is_prerelease &&
+                    (tag_lower.find("alpha") != std::string::npos || tag_lower.find("develop") != std::string::npos ||
+                     tag_lower.find("test") != std::string::npos))
                 {
-                    continue; // Beta user doesn't want Alpha
+                    continue; // Beta user doesn't want Alpha, Develop, or Test prereleases
                 }
             }
 
@@ -284,7 +311,18 @@ namespace
 
                         if (!installer_ext.empty() && name.ends_with(installer_ext))
                         {
-                            matched_download_url = std::string(download_url);
+                            bool arch_match = (!arch_token.empty() && name.find(arch_token) != std::string_view::npos);
+#if LL_WINDOWS && !defined(_M_ARM64) && !defined(__aarch64__)
+                            arch_match = arch_match || (name.find("arm64") == std::string_view::npos);
+#endif
+                            if (arch_match)
+                            {
+                                matched_download_url = std::string(download_url);
+                            }
+                            else if (matched_download_url.empty())
+                            {
+                                matched_download_url = std::string(download_url);
+                            }
                         }
                     }
                 }
@@ -300,7 +338,7 @@ namespace
         }
 
 #if LL_VELOPACK
-        if (!matched_base_url.empty())
+        if (!matched_base_url.empty() && velopack_is_installed())
         {
             LL_INFOS("Velopack") << "Configured Velopack update feed for " << matched_tag << ": " << matched_base_url << LL_ENDL;
             velopack_set_update_url(matched_base_url);

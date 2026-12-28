@@ -26,7 +26,7 @@ if(NOT AL_APPDIR MATCHES "\\.AppDir$")
   message(FATAL_ERROR "AL_APPDIR must name a directory ending in .AppDir, not '${AL_APPDIR}'")
 endif()
 set(al_tree "${AL_APPDIR}/usr/bin")
-if(NOT EXISTS "${al_tree}/bin/alchemy-bin" OR NOT EXISTS "${al_tree}/alchemy")
+if(NOT EXISTS "${al_tree}/bin/vayu-bin" OR NOT EXISTS "${al_tree}/vayu")
   message(FATAL_ERROR "No installed viewer at ${al_tree}")
 endif()
 
@@ -42,7 +42,7 @@ string(REGEX REPLACE "\\.desktop$" "" al_app_id "${al_app_id}")
 file(REMOVE "${al_tree}/install.sh")
 
 file(READ "${al_entries}" al_entry)
-string(REGEX REPLACE "\nExec=[^\n]*" "\nExec=alchemy %u" al_entry "${al_entry}")
+string(REGEX REPLACE "\nExec=[^\n]*" "\nExec=vayu %u" al_entry "${al_entry}")
 file(WRITE "${AL_APPDIR}/${al_app_id}.desktop" "${al_entry}")
 
 set(al_icon "${al_tree}/share/icons/hicolor/256x256/apps/${al_app_id}.png")
@@ -59,7 +59,7 @@ file(
   "#!/bin/sh
 # The AppImage's entry: the viewer's launcher, in the tree at usr/bin.
 HERE=\"$(dirname \"$(readlink -f \"$0\")\")\"
-exec \"$HERE/usr/bin/alchemy\" \"$@\"
+exec \"$HERE/usr/bin/vayu\" \"$@\"
 "
 )
 file(

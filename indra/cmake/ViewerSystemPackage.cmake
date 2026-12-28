@@ -22,7 +22,7 @@ endif()
 set(al_root "${CPACK_TEMPORARY_INSTALL_DIRECTORY}")
 set(al_prefix "${CPACK_PACKAGING_INSTALL_PREFIX}")
 set(al_tree "${al_root}${al_prefix}")
-if(NOT EXISTS "${al_tree}/bin/alchemy-bin")
+if(NOT EXISTS "${al_tree}/bin/vayu-bin")
   message(FATAL_ERROR "No viewer in the staged tree at ${al_tree}")
 endif()
 
@@ -30,7 +30,7 @@ foreach(dir applications metainfo icons)
   file(COPY "${al_tree}/share/${dir}" DESTINATION "${al_root}/usr/share")
 endforeach()
 file(MAKE_DIRECTORY "${al_root}/usr/bin")
-file(CREATE_LINK "${al_prefix}/alchemy" "${al_root}/usr/bin/${CPACK_AL_LINUX_PACKAGE}" SYMBOLIC)
+file(CREATE_LINK "${al_prefix}/vayu" "${al_root}/usr/bin/${CPACK_AL_LINUX_PACKAGE}" SYMBOLIC)
 
 file(REMOVE "${al_tree}/install.sh")
 

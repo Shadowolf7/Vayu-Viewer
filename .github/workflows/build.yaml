@@ -45,6 +45,9 @@ jobs:
       sentry_dsn: ${{ steps.setvar.outputs.sentry_dsn }}
       viewer_channel: ${{ steps.setvar.outputs.viewer_channel }}
       viewer_version: ${{ steps.setvar.outputs.viewer_version }}
+      viewer_revision: ${{ steps.setvar.outputs.viewer_revision }}
+      build_suffix: ${{ steps.setvar.outputs.build_suffix }}
+      is_prerelease: ${{ steps.setvar.outputs.is_prerelease }}
       is_private_build: ${{ steps.setvar.outputs.is_private_build }}
     env:
       # Build with a tag like "Vayu#abcdef0" to generate a release page
@@ -103,11 +106,14 @@ jobs:
           if [[ "x$GITHUB_REPOSITORY" != "xAlchemyViewer/Alchemy" || "x$GITHUB_REPOSITORY" != "xAlchemyViewer/AlchemyInternal" ]]; then
             # Non-linden viewer repository run OSS build
             echo 'build_type=opensource' >> $GITHUB_OUTPUT
+            echo 'build_suffix=-OS' >> $GITHUB_OUTPUT
           elif [[ "$FROM_FORK" == "true" ]]; then
             # PR from fork; don't build with proprietary libs
             echo 'build_type=opensource' >> $GITHUB_OUTPUT
+            echo 'build_suffix=-OS' >> $GITHUB_OUTPUT
           else
             echo 'build_type=proprietary' >> $GITHUB_OUTPUT
+            echo 'build_suffix=' >> $GITHUB_OUTPUT
           fi
 
           # Crash reports go to Sentry on every platform and build type once
@@ -123,6 +129,7 @@ jobs:
           if [ -r "indra/newview/VIEWER_VERSION.txt" ]; then
             base_ver=$(head -n 1 indra/newview/VIEWER_VERSION.txt | tr -d '\r\n')
             rev_cnt=$(git rev-list --count HEAD)
+            echo "viewer_revision=${rev_cnt}" >> "$GITHUB_OUTPUT"
             echo "viewer_version=${base_ver}.${rev_cnt}" >> "$GITHUB_OUTPUT"
             echo "Computed viewer_version: ${base_ver}.${rev_cnt}"
           fi
@@ -189,6 +196,10 @@ jobs:
               fi
           fi
           echo "viewer_channel=$viewer_channel" >> "$GITHUB_OUTPUT"
+          case "$viewer_channel" in
+            *Alpha*|*Beta*|*Develop*|*Test*) echo "is_prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "is_prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   build:
     needs: setup
@@ -237,25 +248,6 @@ jobs:
     # `release`/`sign-and-package-windows`, which need every `build` leg to
     # succeed. Don't let test runner quirks block shipping a release.
     continue-on-error: ${{ matrix.build_variant == 'Tests' && (matrix.runner == 'windows-2025-vs2026' || (matrix.runner == 'macos-26' && matrix.arch == 'x64')) }}
-    outputs:
-      viewer_version: ${{ steps.build.outputs.viewer_version }}
-      imagename: ${{ steps.build.outputs.imagename }}
-      # Windows Velopack outputs (passed to sign-pkg-windows)
-      velopack_pack_id:       ${{ steps.build.outputs.velopack_pack_id }}
-      velopack_pack_version:  ${{ steps.build.outputs.velopack_pack_version }}
-      velopack_pack_authors:  ${{ steps.build.outputs.velopack_pack_authors }}
-      velopack_pack_title:    ${{ steps.build.outputs.velopack_pack_title }}
-      velopack_main_exe:      ${{ steps.build.outputs.velopack_main_exe }}
-      velopack_icon:          ${{ steps.build.outputs.velopack_icon }}
-      velopack_splash:        ${{ steps.build.outputs.velopack_splash }}
-      velopack_splash_color:  ${{ steps.build.outputs.velopack_splash_color }}
-      velopack_installer_base: ${{ steps.build.outputs.velopack_installer_base }}
-      # macOS Velopack outputs (passed to sign-pkg-mac)
-      velopack_mac_pack_id:      ${{ steps.build.outputs.velopack_mac_pack_id }}
-      velopack_mac_pack_version: ${{ steps.build.outputs.velopack_mac_pack_version }}
-      velopack_mac_pack_title:   ${{ steps.build.outputs.velopack_mac_pack_title }}
-      velopack_mac_main_exe:     ${{ steps.build.outputs.velopack_mac_main_exe }}
-      velopack_mac_bundle_id:    ${{ steps.build.outputs.velopack_mac_bundle_id }}
     env:
       # Sets Xcode version used for build
       DEVELOPER_DIR: "/Applications/Xcode_26.6.app/Contents/Developer"
@@ -440,6 +432,8 @@ jobs:
       - name: Configure
         id: configure
         shell: bash
+        env:
+          revision: ${{ needs.setup.outputs.viewer_revision }}
         run: |
           set -x
 
@@ -566,15 +560,16 @@ jobs:
           echo "artifact=$RUNNER_OS$cfg_suffix-$BUILD_ARCH" >> $GITHUB_OUTPUT
 
           # Gather version metadata
-          if [ -r "$BUILD_DIRECTORY/newview/viewer_version.txt" ]
+          build_dir="${{ github.workspace }}/$BUILD_DIRECTORY"
+          if [ -r "$build_dir/newview/viewer_version.txt" ]
           then
-              viewer_version="$(<"$BUILD_DIRECTORY/newview/viewer_version.txt")"
+              viewer_version="$(<"$build_dir/newview/viewer_version.txt")"
               echo "viewer_version=$viewer_version" >> "$GITHUB_OUTPUT"
           fi
 
-          # The package: the install tree on Windows, which the signing job
-          # packages with Velopack; the CPack archive elsewhere. The names
-          # the packaging steps need come from the configure.
+          # The package: the install tree on Windows, which the packaging job
+          # packages with Velopack; the CPack archive elsewhere, which the
+          # macOS and Linux Velopack jobs consume.
           if $AL_BUILD_VIEWER
           then
             case "$BUILD_CONFIG" in
@@ -583,15 +578,19 @@ jobs:
               optdebug) cmake_config=OptDebug ;;
               *) cmake_config=Debug ;;
             esac
-            cat "$BUILD_DIRECTORY/newview/package.env" >> "$GITHUB_OUTPUT"
             case "$RUNNER_OS" in
               Windows)
-                cmake --install "$BUILD_DIRECTORY" --config "$cmake_config" --prefix "$RUNNER_TEMP/app"
+                cmake --install "$build_dir" --config "$cmake_config" --prefix "$RUNNER_TEMP/app"
                 echo "viewer_app=$RUNNER_TEMP/app" >> "$GITHUB_OUTPUT"
                 ;;
               *)
-                cpack --config "$BUILD_DIRECTORY/CPackConfig.cmake" -C "$cmake_config" -B "$RUNNER_TEMP/package"
-                viewer_app="$(ls "$RUNNER_TEMP"/package/*.tar.xz "$RUNNER_TEMP"/package/*.dmg 2>/dev/null | head -n 1)"
+                cpack --config "$build_dir/CPackConfig.cmake" -C "$cmake_config" -G TXZ -B "$RUNNER_TEMP/package"
+                rm -rf "$RUNNER_TEMP/package/_CPack_Packages"
+                viewer_app="$(ls "$RUNNER_TEMP"/package/*.tar.xz 2>/dev/null | head -n 1 || true)"
+                if [[ -z "$viewer_app" ]]; then
+                  echo "::error::No .tar.xz package under $RUNNER_TEMP/package"
+                  exit 1
+                fi
                 echo "viewer_app=$viewer_app" >> "$GITHUB_OUTPUT"
                 ;;
             esac
@@ -603,19 +602,9 @@ jobs:
         with:
           name: "${{ steps.build.outputs.artifact }}-app"
           if-no-files-found: error
-          compression-level: 9
+          compression-level: ${{ runner.os == 'Windows' && 9 || 0 }}
           path: |
             ${{ steps.build.outputs.viewer_app }}
-
-      - name: Upload macOS dmg installer
-        uses: actions/upload-artifact@v7
-        if: runner.os == 'macOS' && matrix.configuration == 'release' && matrix.build_variant == 'Viewer'
-        with:
-          name: "${{ steps.build.outputs.artifact }}-installer"
-          if-no-files-found: error
-          compression-level: 9
-          path: |
-            ${{ steps.build.outputs.viewer_dmg }}
 
       # The other upload of nontrivial size is the symbol file. Use a distinct
       # artifact for that too.
@@ -654,6 +643,7 @@ jobs:
           if-no-files-found: error
           compression-level: 9
           path: |
+            ${{ steps.configure.outputs.build_directory }}/newview/package.env
             ${{ steps.configure.outputs.build_directory }}/newview/viewer_version.txt
 
       # Sentry symbolicates a crash report with the debug files of the
@@ -745,177 +735,524 @@ jobs:
 
   sign-and-package-windows:
     needs: [setup, build]
-    if: ${{ !cancelled() && needs.setup.result == 'success' }}
-    runs-on: windows-2025
+    timeout-minutes: 30
+    runs-on: windows-2025-vs2026
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: recursive
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout: /dotnet-tools.json
+          sparse-checkout-cone-mode: false
 
       - name: Setup .NET for Velopack
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.x'
+          cache: true
+          cache-dependency-path: dotnet-tools.json
 
       - name: Install Velopack CLI
         run: dotnet tool restore
 
       - name: Fetch Windows app
         uses: actions/download-artifact@v8
-        if: needs.setup.outputs.build_type == 'proprietary'
         with:
-          name: Windows-x64-app
+          name: Windows${{ needs.setup.outputs.build_suffix }}-x64-app
           path: .app
 
-      - name: Fetch Windows OS app
+      - name: Fetch Windows package metadata
         uses: actions/download-artifact@v8
-        if: needs.setup.outputs.build_type != 'proprietary'
         with:
-          name: Windows-OS-x64-app
-          path: .app
+          name: Windows${{ needs.setup.outputs.build_suffix }}-x64-metadata
+          path: .metadata
+
+      - name: Load package metadata
+        shell: bash
+        run: |
+          while IFS='=' read -r key value; do
+            if [[ -n "$key" ]]; then
+              printf '%s=%s\n' "$(tr '[:lower:]' '[:upper:]' <<< "$key")" "$value" >> "$GITHUB_ENV"
+            fi
+          done < .metadata/package.env
 
       - name: Build and sign Velopack package
         shell: bash
         env:
-          PACK_ID: ${{ needs.build.outputs.velopack_pack_id }}
-          PACK_VERSION: ${{ needs.build.outputs.velopack_pack_version }}
-          PACK_TITLE: ${{ needs.build.outputs.velopack_pack_title }}
-          PACK_AUTHORS: ${{ needs.build.outputs.velopack_pack_authors }}
-          MAIN_EXE: ${{ needs.build.outputs.velopack_main_exe }}
-          ICON: ${{ needs.build.outputs.velopack_icon }}
-          SPLASH_IMAGE: ${{ needs.build.outputs.velopack_splash }}
-          SPLASH_COLOR: ${{ needs.build.outputs.velopack_splash_color }}
-          INSTALLER_BASE: ${{ needs.build.outputs.velopack_installer_base }}
+          GITHUB_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ needs.setup.outputs.is_prerelease }}
         run: |
           set -x
 
           # Download previous release feed if available so Velopack can produce differential delta packages
           mkdir -p Releases
-          dotnet vpk download github --repoUrl "https://github.com/Shadowolf7/Vayu-Viewer" --outputDir Releases || true
+          dl_args=(
+            dotnet vpk download github
+            --repoUrl "https://github.com/Shadowolf7/Vayu-Viewer"
+            --channel "$VELOPACK_CHANNEL"
+            --token "$GITHUB_TOKEN"
+            --outputDir Releases
+          )
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            dl_args+=(--pre)
+          fi
+          "${dl_args[@]}" || true
 
           vpk_args=(
             dotnet vpk pack
-            --packId "$PACK_ID"
-            --packVersion "$PACK_VERSION"
-            --packAuthors "$PACK_AUTHORS"
+            --packId "$VELOPACK_PACK_ID"
+            --packVersion "$VELOPACK_PACK_VERSION"
+            --packAuthors "$VELOPACK_PACK_AUTHORS"
             --packDir .app
-            --mainExe "$MAIN_EXE"
-            --packTitle "$PACK_TITLE"
+            --mainExe "$VELOPACK_MAIN_EXE"
+            --packTitle "$VELOPACK_PACK_TITLE"
             --shortcuts ''
-            --splashProgressColor "$SPLASH_COLOR"
+            --splashProgressColor "$VELOPACK_SPLASH_COLOR"
+            --channel "$VELOPACK_CHANNEL"
+            --runtime "$VELOPACK_RUNTIME"
           )
 
           # Add icon if provided
-          if [[ -n "$ICON" && -f ".app/$ICON" ]]; then
-            vpk_args+=(--icon ".app/$ICON")
+          if [[ -n "$VELOPACK_ICON" && -f ".app/$VELOPACK_ICON" ]]; then
+            vpk_args+=(--icon ".app/$VELOPACK_ICON")
           fi
 
           # Add splash if provided
-          if [[ -n "$SPLASH_IMAGE" && -f ".app/$SPLASH_IMAGE" ]]; then
-            vpk_args+=(--splashImage ".app/$SPLASH_IMAGE")
+          if [[ -n "$VELOPACK_SPLASH" && -f ".app/$VELOPACK_SPLASH" ]]; then
+            vpk_args+=(--splashImage ".app/$VELOPACK_SPLASH")
           fi
 
           "${vpk_args[@]}"
 
       - name: Rename Velopack outputs
         shell: bash
-        env:
-          PACK_ID: ${{ needs.build.outputs.velopack_pack_id }}
-          INSTALLER_BASE: ${{ needs.build.outputs.velopack_installer_base }}
         run: |
-          # Move Setup.exe into .app for the installer upload step
-          setup="Releases/${PACK_ID}-win-Setup.exe"
-          if [[ -f "$setup" ]]; then
-            mv "$setup" ".app/${INSTALLER_BASE}_Setup.exe"
-            echo "Moved $setup to .app/${INSTALLER_BASE}_Setup.exe"
-          fi
-
-          # Rename Portable.zip to include version
-          portable="Releases/${PACK_ID}-win-Portable.zip"
-          if [[ -f "$portable" ]]; then
-            mv "$portable" "Releases/${INSTALLER_BASE}_Portable.zip"
-            echo "Moved $portable to Releases/${INSTALLER_BASE}_Portable.zip"
-          fi
-
-      - name: Find Velopack installer
-        id: find-installer
-        shell: bash
-        run: |
-          installer="$(ls -t .app/*_Setup.exe 2>/dev/null | head -n 1 || true)"
-          if [[ -z "$installer" ]]; then
-            echo "::error::No Velopack installer found under .app"
-            exit 1
-          fi
-          echo "installer=$installer" >> "$GITHUB_OUTPUT"
+          # The installer and the portable archive take the package's name and
+          # leave the update feed, which is all Releases then holds.
+          mkdir -p .installer
+          mv "Releases/${VELOPACK_PACK_ID}-${VELOPACK_CHANNEL}-Setup.exe" ".installer/${IMAGENAME}_Setup.exe"
+          mv "Releases/${VELOPACK_PACK_ID}-${VELOPACK_CHANNEL}-Portable.zip" ".installer/${IMAGENAME}_Portable.zip"
 
       - name: Post the installer
         uses: actions/upload-artifact@v7
         with:
-          name: "Windows-installer"
-          path: ${{ steps.find-installer.outputs.installer }}
+          name: "Windows${{ needs.setup.outputs.build_suffix }}-x64-installer"
+          path: .installer/
           if-no-files-found: error
+          include-hidden-files: true
 
       - name: Upload Velopack releases
         uses: actions/upload-artifact@v7
         with:
-          name: "Windows-releases"
+          name: "Windows${{ needs.setup.outputs.build_suffix }}-x64-releases"
           path: Releases/
           if-no-files-found: error
 
-  # sign-and-package-mac:
-  #   env:
-  #     NOTARIZE_CREDS_MACOS: ${{ secrets.NOTARIZE_CREDS_MACOS }}
-  #     SIGNING_CERT_MACOS: ${{ secrets.SIGNING_CERT_MACOS }}
-  #     SIGNING_CERT_MACOS_IDENTITY: ${{ secrets.SIGNING_CERT_MACOS_IDENTITY }}
-  #     SIGNING_CERT_MACOS_PASSWORD: ${{ secrets.SIGNING_CERT_MACOS_PASSWORD }}
-  #   needs: [setup, build]
-  #   runs-on: macos-latest
-  #   if: needs.setup.outputs.build_type == 'proprietary'
-  #   steps:
-  #     - name: Unpack Mac notarization credentials
-  #       if: env.NOTARIZE_CREDS_MACOS
-  #       id: note-creds
-  #       shell: bash
-  #       run: |
-  #         # In NOTARIZE_CREDS_MACOS we expect to find:
-  #         # USERNAME="..."
-  #         # PASSWORD="..."
-  #         # TEAM_ID="..."
-  #         eval "${{ env.NOTARIZE_CREDS_MACOS }}"
-  #         echo "::add-mask::$USERNAME"
-  #         echo "::add-mask::$PASSWORD"
-  #         echo "::add-mask::$TEAM_ID"
-  #         echo "note_user=$USERNAME" >> "$GITHUB_OUTPUT"
-  #         echo "note_pass=$PASSWORD" >> "$GITHUB_OUTPUT"
-  #         echo "note_team=$TEAM_ID" >> "$GITHUB_OUTPUT"
-  #         # If we didn't manage to retrieve all of these credentials, better
-  #         # find out sooner than later.
-  #         [[ -n "$USERNAME" && -n "$PASSWORD" && -n "$TEAM_ID" ]]
+  sign-and-package-mac:
+    needs: [setup, build]
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: "/Applications/Xcode_26.6.app/Contents/Developer"
+      SIGN_PACKAGES: ${{ github.event_name != 'pull_request' }}
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout: |
+            /dotnet-tools.json
+            /.github/actions/python-tools/
+            /scripts/ci/python_tools.py
+            /indra/cmake/ViewerCodeSign.cmake
+            /indra/newview/slplugin.entitlements
+            /indra/newview/installers/darwin/
+            /indra/dullahan
+          sparse-checkout-cone-mode: false
 
-  #     - name: Sign and package Mac viewer
-  #       if: env.SIGNING_CERT_MACOS && env.SIGNING_CERT_MACOS_IDENTITY && env.SIGNING_CERT_MACOS_PASSWORD && steps.note-creds.outputs.note_user && steps.note-creds.outputs.note_pass && steps.note-creds.outputs.note_team
-  #       uses: secondlife/viewer-build-util/sign-pkg-mac@v2
-  #       with:
-  #         channel: ${{ needs.setup.outputs.viewer_channel }}
-  #         imagename: ${{ needs.build.outputs.imagename }}
-  #         cert_base64: ${{ env.SIGNING_CERT_MACOS }}
-  #         cert_name: ${{ env.SIGNING_CERT_MACOS_IDENTITY }}
-  #         cert_pass: ${{ env.SIGNING_CERT_MACOS_PASSWORD }}
-  #         note_user: ${{ steps.note-creds.outputs.note_user }}
-  #         note_pass: ${{ steps.note-creds.outputs.note_pass }}
-  #         note_team: ${{ steps.note-creds.outputs.note_team }}
+      - name: Checkout dullahan
+        run: git submodule update --init --depth 1 -- indra/dullahan
+
+      - name: Setup .NET for Velopack
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.x'
+          cache: true
+          cache-dependency-path: dotnet-tools.json
+
+      - name: Install Velopack CLI
+        run: dotnet tool restore
+
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install CMake and dmgbuild
+        uses: ./.github/actions/python-tools
+        with:
+          requirements: |
+            cmake==4.4.4
+            dmgbuild[badge_icons]==1.6.7
+
+      - name: Fetch macOS app
+        uses: actions/download-artifact@v8
+        with:
+          name: macOS${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-app
+          path: .package
+
+      - name: Fetch macOS package metadata
+        uses: actions/download-artifact@v8
+        with:
+          name: macOS${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-metadata
+          path: .metadata
+
+      - name: Load package metadata
+        shell: bash
+        run: |
+          while IFS='=' read -r key value; do
+            if [[ -n "$key" ]]; then
+              printf '%s=%s\n' "$(tr '[:lower:]' '[:upper:]' <<< "$key")" "$value" >> "$GITHUB_ENV"
+            fi
+          done < .metadata/package.env
+
+      - name: Unpack the app
+        id: unpack
+        shell: bash
+        run: |
+          mkdir .unpacked
+          tar -xJf .package/*.tar.xz -C .unpacked
+          app="$(find .unpacked -maxdepth 2 -name '*.app' -print -quit)"
+          if [[ -z "$app" ]]; then
+            echo "::error::No .app in the macOS package"
+            exit 1
+          fi
+          xattr -cr "$app"
+          echo "app=$PWD/$app" >> "$GITHUB_OUTPUT"
+
+      - name: Set up the signing keychain
+        id: keychain
+        if: env.SIGN_PACKAGES == 'true'
+        shell: bash
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          if [[ -z "$MACOS_CERTIFICATE" || -z "$MACOS_CERTIFICATE_PASSWORD" ]]; then
+            echo "::notice::No Developer ID certificate: the macOS package is signed ad-hoc and not notarized"
+            exit 0
+          fi
+
+          certificate="$RUNNER_TEMP/certificate.p12"
+          notary_key="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$certificate" "$notary_key"' EXIT
+
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          searchlist=()
+          while IFS= read -r path; do
+            searchlist+=("$path")
+          done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//')
+          security list-keychains -d user -s "$keychain" "${searchlist[@]}"
+
+          base64 --decode > "$certificate" <<< "$MACOS_CERTIFICATE"
+          security import "$certificate" -k "$keychain" -f pkcs12 -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+                        | awk '/"Developer ID Application: / { print $2; exit }')"
+          if [[ -z "$identity" ]]; then
+            echo "::error::MACOS_CERTIFICATE holds no Developer ID Application identity"
+            exit 1
+          fi
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+
+          if [[ -z "$MACOS_NOTARY_KEY" || -z "$MACOS_NOTARY_KEY_ID" ]]; then
+            echo "::notice::No App Store Connect API key: the macOS package is signed but not notarized"
+            exit 0
+          fi
+          issuer=()
+          if [[ -n "$MACOS_NOTARY_ISSUER_ID" ]]; then
+            issuer=(--issuer "$MACOS_NOTARY_ISSUER_ID")
+          fi
+          printf '%s\n' "$MACOS_NOTARY_KEY" > "$notary_key"
+          xcrun notarytool store-credentials vayu-notary --key "$notary_key" \
+            --key-id "$MACOS_NOTARY_KEY_ID" "${issuer[@]}" --keychain "$keychain"
+          echo "notary_profile=vayu-notary" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the app inside out
+        shell: bash
+        env:
+          APP: ${{ steps.unpack.outputs.app }}
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
+          KEYCHAIN: ${{ steps.keychain.outputs.keychain }}
+        run: |
+          cmake \
+            -D "AL_SIGN_BUNDLE=$APP" \
+            -D "AL_SIGN_IDENTITY=$IDENTITY" \
+            -D "AL_SIGN_KEYCHAIN=$KEYCHAIN" \
+            -D "AL_SIGN_PLUGIN_ENTITLEMENTS=$PWD/indra/newview/slplugin.entitlements" \
+            -D "AL_SIGN_HELPER_ENTITLEMENTS=$PWD/indra/dullahan/src/dullahan.entitlements" \
+            -P indra/cmake/ViewerCodeSign.cmake
+
+      - name: Package with Velopack
+        shell: bash
+        env:
+          APP: ${{ steps.unpack.outputs.app }}
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
+          KEYCHAIN: ${{ steps.keychain.outputs.keychain }}
+          NOTARY_PROFILE: ${{ steps.keychain.outputs.notary_profile }}
+          GITHUB_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ needs.setup.outputs.is_prerelease }}
+        run: |
+          mkdir -p Releases
+          dl_args=(
+            dotnet vpk download github
+            --repoUrl "https://github.com/Shadowolf7/Vayu-Viewer"
+            --channel "$VELOPACK_CHANNEL"
+            --token "$GITHUB_TOKEN"
+            --outputDir Releases
+          )
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            dl_args+=(--pre)
+          fi
+          "${dl_args[@]}" || true
+
+          vpk_args=(
+            dotnet vpk pack
+            --packId "$VELOPACK_PACK_ID"
+            --packVersion "$VELOPACK_PACK_VERSION"
+            --packAuthors "$VELOPACK_PACK_AUTHORS"
+            --packTitle "$VELOPACK_PACK_TITLE"
+            --packDir "$APP"
+            --mainExe "$VELOPACK_MAIN_EXE"
+            --channel "$VELOPACK_CHANNEL"
+            --runtime "$VELOPACK_RUNTIME"
+            --noInst
+            --signAppIdentity "${IDENTITY:--}"
+            --signDisableDeep
+            --signEntitlements "$PWD/indra/newview/slplugin.entitlements"
+          )
+          if [[ -n "$KEYCHAIN" ]]; then
+            vpk_args+=(--keychain "$KEYCHAIN")
+          fi
+          if [[ -n "$NOTARY_PROFILE" ]]; then
+            vpk_args+=(--notaryProfile "$NOTARY_PROFILE")
+          fi
+          "${vpk_args[@]}"
+
+      - name: Build the disk image
+        id: dmg
+        shell: bash
+        run: |
+          mkdir -p .dmg-app .installer
+          ditto -x -k "Releases/${VELOPACK_PACK_ID}-${VELOPACK_CHANNEL}-Portable.zip" .dmg-app
+          rm -f "Releases/${VELOPACK_PACK_ID}-${VELOPACK_CHANNEL}-Portable.zip"
+          app="$(find .dmg-app -maxdepth 1 -name '*.app' -print -quit)"
+          installer="$PWD/.installer/$IMAGENAME.dmg"
+          dmgbuild -s indra/newview/installers/darwin/dmg_settings.py -D "app=$app" "$VELOPACK_PACK_TITLE" "$installer"
+          echo "installer=$installer" >> "$GITHUB_OUTPUT"
+
+      - name: Sign and notarize the disk image
+        if: steps.keychain.outputs.identity != ''
+        shell: bash
+        env:
+          INSTALLER: ${{ steps.dmg.outputs.installer }}
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
+          KEYCHAIN: ${{ steps.keychain.outputs.keychain }}
+          NOTARY_PROFILE: ${{ steps.keychain.outputs.notary_profile }}
+        run: |
+          codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --timestamp "$INSTALLER"
+          if [[ -z "$NOTARY_PROFILE" ]]; then
+            exit 0
+          fi
+
+          notary=(--keychain-profile "$NOTARY_PROFILE" --keychain "$KEYCHAIN")
+          result="$(xcrun notarytool submit "$INSTALLER" "${notary[@]}" --wait --output-format json)" || true
+          echo "$result"
+          id="$(plutil -extract id raw -o - - <<< "$result" 2>/dev/null || true)"
+          status="$(plutil -extract status raw -o - - <<< "$result" 2>/dev/null || true)"
+          if [[ "$status" != "Accepted" ]]; then
+            if [[ -n "$id" ]]; then
+              xcrun notarytool log "$id" "${notary[@]}"
+            fi
+            echo "::error::Notarizing the disk image ended ${status:-without a verdict}"
+            exit 1
+          fi
+          xcrun stapler staple "$INSTALLER"
+          spctl --assess --type open --context context:primary-signature --verbose "$INSTALLER"
+
+      - name: Post the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: "macOS${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-installer"
+          path: ${{ steps.dmg.outputs.installer }}
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload Velopack releases
+        uses: actions/upload-artifact@v7
+        with:
+          name: "macOS${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-releases"
+          path: Releases/
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Remove the signing keychain
+        if: always() && steps.keychain.outputs.keychain != ''
+        shell: bash
+        env:
+          KEYCHAIN: ${{ steps.keychain.outputs.keychain }}
+        run: security delete-keychain "$KEYCHAIN"
+
+  package-linux:
+    needs: [setup, build]
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout: |
+            /dotnet-tools.json
+            /indra/cmake/ViewerAppDir.cmake
+          sparse-checkout-cone-mode: false
+
+      - name: Setup .NET for Velopack
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.x'
+          cache: true
+          cache-dependency-path: dotnet-tools.json
+
+      - name: Install Velopack CLI
+        run: dotnet tool restore
+
+      - name: Install squashfs-tools and zstd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd
+
+      - name: Fetch Linux app
+        uses: actions/download-artifact@v8
+        with:
+          name: Linux${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-app
+          path: .package
+
+      - name: Fetch Linux package metadata
+        uses: actions/download-artifact@v8
+        with:
+          name: Linux${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-metadata
+          path: .metadata
+
+      - name: Load package metadata
+        shell: bash
+        run: |
+          while IFS='=' read -r key value; do
+            if [[ -n "$key" ]]; then
+              printf '%s=%s\n' "$(tr '[:lower:]' '[:upper:]' <<< "$key")" "$value" >> "$GITHUB_ENV"
+            fi
+          done < .metadata/package.env
+
+      - name: Lay out the AppDir
+        id: appdir
+        shell: bash
+        run: |
+          appdir="$RUNNER_TEMP/$VELOPACK_PACK_ID.AppDir"
+          mkdir -p "$appdir/usr/bin"
+          tar -xJf .package/*.tar.xz --strip-components=1 -C "$appdir/usr/bin"
+          cmake -DAL_APPDIR="$appdir" -P indra/cmake/ViewerAppDir.cmake
+          echo "appdir=$appdir" >> "$GITHUB_OUTPUT"
+
+      - name: Package with Velopack
+        shell: bash
+        env:
+          APPDIR: ${{ steps.appdir.outputs.appdir }}
+          GITHUB_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ needs.setup.outputs.is_prerelease }}
+        run: |
+          mkdir -p Releases
+          dl_args=(
+            dotnet vpk download github
+            --repoUrl "https://github.com/Shadowolf7/Vayu-Viewer"
+            --channel "$VELOPACK_CHANNEL"
+            --token "$GITHUB_TOKEN"
+            --outputDir Releases
+          )
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            dl_args+=(--pre)
+          fi
+          "${dl_args[@]}" || true
+
+          dotnet vpk pack \
+            --packId "$VELOPACK_PACK_ID" \
+            --packVersion "$VELOPACK_PACK_VERSION" \
+            --packAuthors "$VELOPACK_PACK_AUTHORS" \
+            --packTitle "$VELOPACK_PACK_TITLE" \
+            --packDir "$APPDIR" \
+            --mainExe "$VELOPACK_MAIN_EXE" \
+            --icon "$APPDIR/usr/bin/$VELOPACK_ICON" \
+            --channel "$VELOPACK_CHANNEL" \
+            --runtime "$VELOPACK_RUNTIME"
+
+      - name: Rename Velopack outputs
+        shell: bash
+        run: |
+          mkdir -p .installer
+          mv "Releases/${VELOPACK_PACK_ID}-${VELOPACK_CHANNEL}.AppImage" ".installer/${IMAGENAME}.AppImage"
+
+      - name: Post the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: "Linux${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-installer"
+          path: .installer/
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: true
+
+      - name: Upload Velopack releases
+        uses: actions/upload-artifact@v7
+        with:
+          name: "Linux${{ needs.setup.outputs.build_suffix }}-${{ matrix.arch }}-releases"
+          path: Releases/
+          if-no-files-found: error
+          compression-level: 0
 
   release:
-    needs: [setup, build, sign-and-package-windows]
+    needs: [setup, build, sign-and-package-windows, sign-and-package-mac, package-linux]
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.setup.outputs.release_run }}
+    if: ${{ needs.setup.outputs.release_run }}
     permissions:
       contents: write
     steps:
-      - name: Download installers (Windows exe, macOS dmg)
+      - name: Download installers (Windows exe/zip, macOS dmg, Linux AppImage)
         uses: actions/download-artifact@v8
         with:
           pattern: "*-installer"
@@ -926,34 +1263,21 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           pattern: "*-releases"
-          path: Windows-releases
+          path: velopack-releases
           merge-multiple: true
 
-      - name: Download Linux archive (proprietary)
+      - name: Download Linux x64 archive
         uses: actions/download-artifact@v8
-        if: needs.setup.outputs.build_type == 'proprietary'
         with:
-          name: "Linux-x64-app"
+          name: "Linux${{ needs.setup.outputs.build_suffix }}-x64-app"
+          path: linux-archives
 
-      - name: Download Linux archive (open-source)
+      - name: Download Linux arm64 archive
         uses: actions/download-artifact@v8
-        if: needs.setup.outputs.build_type != 'proprietary'
-        with:
-          name: "Linux-OS-x64-app"
-
-      - name: Download Linux arm64 archive (proprietary)
-        uses: actions/download-artifact@v8
-        if: needs.setup.outputs.build_type == 'proprietary'
         continue-on-error: true
         with:
-          name: "Linux-arm64-app"
-
-      - name: Download Linux arm64 archive (open-source)
-        uses: actions/download-artifact@v8
-        if: needs.setup.outputs.build_type != 'proprietary'
-        continue-on-error: true
-        with:
-          name: "Linux-OS-arm64-app"
+          name: "Linux${{ needs.setup.outputs.build_suffix }}-arm64-app"
+          path: linux-archives
 
       # forked from softprops/action-gh-release
       - name: Create GitHub release
@@ -968,16 +1292,15 @@ jobs:
             Because Vayu is open-source and uses an ad-hoc signature, macOS Gatekeeper may prompt on first launch:
             * **Finder**: Right-click (or Control-click) `Vayu.app`, select **Open**, and click **Open** in the dialog.
             * **Terminal**: Run `xattr -cr /Applications/Vayu*.app`
-          prerelease: ${{ contains(needs.setup.outputs.viewer_channel, 'Alpha') || contains(needs.setup.outputs.viewer_channel, 'Beta') || contains(needs.setup.outputs.viewer_channel, 'Develop') || contains(needs.setup.outputs.viewer_channel, 'Test') }}
+          prerelease: ${{ needs.setup.outputs.is_prerelease == 'true' }}
           generate_release_notes: true
           target_commitish: ${{ github.sha }}
           append_body: true
           fail_on_unmatched_files: true
           files: |
-            installers/*.exe
-            installers/*.dmg
-            *.tar.xz
-            Windows-releases/*
+            installers/*
+            linux-archives/*.tar.xz
+            velopack-releases/*
 
       - name: post release URL
         run: |
