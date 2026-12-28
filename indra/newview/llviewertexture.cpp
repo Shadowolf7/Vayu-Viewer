@@ -2315,45 +2315,24 @@ bool LLViewerFetchedTexture::processFetchResults(S32& desired_discard, S32 curre
             // copy saved of it, and is not missing.
             if (getDiscardLevel() < 0 && mSavedRawImage.isNull())
             {
-                if (mLastHttpGetStatus == LLCore::HttpStatus(HTTP_FORBIDDEN))
+                if (mLastHttpGetStatus == LLCore::HttpStatus(HTTP_FORBIDDEN) && mFTType == FTT_DEFAULT && mUrl.empty())
                 {
                     ++mHttpForbiddenRetryCount;
-                    mHttpForbiddenEpoch      = LLViewerRegion::getViewerAssetEpoch();
-                    const bool is_url_backed = (mFTType == FTT_SERVER_BAKE || mFTType == FTT_MAP_TILE);
+                    mHttpForbiddenEpoch = LLViewerRegion::getViewerAssetEpoch();
                     if (mHttpForbiddenRetryCount >= MAX_HTTP_FORBIDDEN_RETRIES)
                     {
-                        if (is_url_backed)
-                        {
-                            if (getFTType() != FTT_MAP_TILE)
-                            {
-                                LL_WARNS() << mID << " HTTP 403 Forbidden retries exhausted (" << (U32)mHttpForbiddenRetryCount
-                                           << "), setting as missing, decode_priority " << decode_priority << " mRawDiscardLevel "
-                                           << mRawDiscardLevel << " current_discard " << current_discard << " stats "
-                                           << mLastHttpGetStatus.toHex() << " worker state " << mFetchState << LL_ENDL;
-                            }
-                            setIsMissingAsset();
-                        }
-                        else
-                        {
-                            LL_WARNS() << mID << " HTTP 403 Forbidden retries exhausted (" << (U32)mHttpForbiddenRetryCount
-                                       << "), pausing fetches until region/capability changes, decode_priority " << decode_priority
-                                       << " mRawDiscardLevel " << mRawDiscardLevel << " current_discard " << current_discard << " stats "
-                                       << mLastHttpGetStatus.toHex() << " worker state " << mFetchState << LL_ENDL;
-                        }
+                        LL_WARNS() << mID << " HTTP 403 Forbidden retries exhausted (" << (U32)mHttpForbiddenRetryCount
+                                   << "), pausing fetches until region/capability changes, decode_priority " << decode_priority
+                                   << " mRawDiscardLevel " << mRawDiscardLevel << " current_discard " << current_discard << " stats "
+                                   << mLastHttpGetStatus.toHex() << " worker state " << mFetchState << LL_ENDL;
                     }
                     else
                     {
                         F32 cooldown = 1.0f * (1 << (mHttpForbiddenRetryCount - 1));
                         mHttpForbiddenRetryTimer.reset();
                         mHttpForbiddenRetryTimer.setTimerExpirySec(cooldown);
-                        if (getFTType() != FTT_MAP_TILE)
-                        {
-                            LL_WARNS() << mID
-                                << " HTTP 403 Forbidden, retry " << (U32)mHttpForbiddenRetryCount
-                                << "/" << (U32)MAX_HTTP_FORBIDDEN_RETRIES
-                                << " scheduled in " << cooldown << "s"
-                                << LL_ENDL;
-                        }
+                        LL_WARNS() << mID << " HTTP 403 Forbidden, retry " << (U32)mHttpForbiddenRetryCount << "/"
+                                   << (U32)MAX_HTTP_FORBIDDEN_RETRIES << " scheduled in " << cooldown << "s" << LL_ENDL;
                     }
                 }
                 else
@@ -2480,8 +2459,7 @@ bool LLViewerFetchedTexture::updateFetch()
     }
     if (mHttpForbiddenRetryCount > 0)
     {
-        const bool is_url_backed = (mFTType == FTT_SERVER_BAKE || mFTType == FTT_MAP_TILE);
-        if (!is_url_backed && mHttpForbiddenEpoch != LLViewerRegion::getViewerAssetEpoch())
+        if (mHttpForbiddenEpoch != LLViewerRegion::getViewerAssetEpoch())
         {
             mHttpForbiddenRetryCount = 0;
             mHttpForbiddenEpoch      = 0;

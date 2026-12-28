@@ -1745,34 +1745,20 @@ bool LLTextureFetchWorker::doWork(S32 param)
                     if (mFTType != FTT_MAP_TILE)
                     {
                         LL_INFOS_ONCE(LOG_TXT) << "Texture server forbidden (403): " << mUrl << LL_ENDL;
-                        if (mCanUseHTTP && !mUrl.empty() && cur_size <= 0)
+                        if (mFTType == FTT_DEFAULT && mCanUseHTTP && !mUrl.empty() && cur_size <= 0)
                         {
-                            if (mFTType == FTT_SERVER_BAKE)
+                            LLViewerRegion* region = getRegion();
+                            if (mRetryAttempt < 3 && (mRetryAttempt == 0 || (region && mLastRegionId != region->getRegionID())))
                             {
-                                if (mRetryAttempt == 0)
-                                {
-                                    LL_INFOS(LOG_TXT) << "Server bake forbidden (403), retrying once: " << mUrl << LL_ENDL;
-                                    releaseHttpSemaphore();
-                                    ++mRetryAttempt;
-                                    setState(INIT);
-                                    return false;
-                                }
-                            }
-                            else
-                            {
-                                LLViewerRegion* region = getRegion();
-                                if (mRetryAttempt < 3 && (mRetryAttempt == 0 || (region && mLastRegionId != region->getRegionID())))
-                                {
-                                    LL_INFOS(LOG_TXT) << "Texture capability expired or forbidden (403), retrying: " << mUrl
-                                                      << " mRetryAttempt " << mRetryAttempt << LL_ENDL;
-                                    // Release HTTP semaphore so we do not hold a global slot while waiting in INIT
-                                    releaseHttpSemaphore();
-                                    mUrl.clear();
-                                    ++mRetryAttempt;
-                                    mLastRegionId.setNull();
-                                    setState(INIT);
-                                    return false;
-                                }
+                                LL_INFOS(LOG_TXT) << "Texture capability expired or forbidden (403), retrying: " << mUrl
+                                                  << " mRetryAttempt " << mRetryAttempt << LL_ENDL;
+                                // Release HTTP semaphore so we do not hold a global slot while waiting in INIT
+                                releaseHttpSemaphore();
+                                mUrl.clear();
+                                ++mRetryAttempt;
+                                mLastRegionId.setNull();
+                                setState(INIT);
+                                return false;
                             }
                         }
                     }
