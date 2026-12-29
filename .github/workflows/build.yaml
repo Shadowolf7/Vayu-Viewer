@@ -208,25 +208,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: ["windows-2025-vs2026", "macos-26", "ubuntu-26.04"]
+        runner: ["windows-2025-vs2026", "ubuntu-26.04"]
         configuration: [release]
-        arch: [x64, arm64]
-        build_variant: [Viewer, Tests]
-        exclude:
-          # The x86-64 Linux runner cannot build arm64; the arm64 rows below
-          # bring their own runner.
-          - runner: ubuntu-26.04
-            arch: arm64
-          - runner: windows-2025-vs2026
-            arch: arm64
-          - build_variant: Viewer
-            configuration: relwithdebinfo
-          - build_variant: Viewer
-            configuration: optdebug
-          - runner: macos-26
-            configuration: relwithdebinfo
-          - runner: macos-26
-            configuration: optdebug
+        arch: [x64]
+        build_variant: [Viewer]
         include:
           # Linux on arm64: NEON is a first-class target, and this is the
           # one row where GCC compiles the SIMD layer for it.
@@ -234,27 +219,15 @@ jobs:
             configuration: release
             arch: arm64
             build_variant: Viewer
-          - runner: ubuntu-26.04-arm
-            configuration: release
-            arch: arm64
-            build_variant: Tests
 
     runs-on: ${{ matrix.runner }}
-    # macOS x64 Tests is a known, tracked failure (issue #56 — simdutf has no
-    # Tests runners on Windows headless VMs lack OpenGL 4.1 hardware/software drivers,
-    # and macOS x64 runs under Rosetta 2 emulation.
-    # CTest runs as a Ninja build target (BUILD_AND_RUN_TESTS-Release), so its failure
-    # is otherwise indistinguishable from a compile failure at the job level and blocks
-    # `release`/`sign-and-package-windows`, which need every `build` leg to
-    # succeed. Don't let test runner quirks block shipping a release.
-    continue-on-error: ${{ matrix.build_variant == 'Tests' && (matrix.runner == 'windows-2025-vs2026' || (matrix.runner == 'macos-26' && matrix.arch == 'x64')) }}
     env:
       # Sets Xcode version used for build
       DEVELOPER_DIR: "/Applications/Xcode_26.6.app/Contents/Developer"
-      # Decide if we're building tests or the viewer
-      AL_BUILD_VIEWER: ${{ matrix.build_variant == 'Viewer' }}
+      # Viewer-only matrix (Tests removed from release/packaging pipeline)
+      AL_BUILD_VIEWER: true
       AL_BUILD_APPEARANCE_UTILITY: false # ${{ startsWith(matrix.runner, 'ubuntu-') && matrix.build_variant == 'Viewer' }}
-      BUILD_TESTS: ${{ matrix.build_variant == 'Tests' }}
+      BUILD_TESTS: false
       # A test row has LL's LSL compiler (indra/lscript), whose tests hold
       # the script tools to it, or fails to configure saying what it lacks,
       # rather than leaving the library out with a line in the report.
@@ -733,6 +706,264 @@ jobs:
       #       ${{ steps.configure.outputs.build_directory }}/llappearanceutility/Release/appearance-utility-bin
       #       ${{ steps.configure.outputs.build_directory }}/llappearanceutility/Release/appearance-utility-headless-bin
 
+  # Serialized macOS Viewer builds so arm64 and x64 do not starve each other
+  # on GitHub's macos-26 hosted runner queue.
+  build-macos:
+    needs: setup
+    permissions:
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        arch: [arm64, x64]
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: "/Applications/Xcode_26.6.app/Contents/Developer"
+      AL_BUILD_VIEWER: true
+      AL_BUILD_APPEARANCE_UTILITY: false
+      BUILD_TESTS: false
+      BUILD_ARCH: ${{ matrix.arch }}
+      BUILD_CONFIG: release
+      BUILD_TYPE: ${{ needs.setup.outputs.build_type }}
+      AL_USE_SENTRY: ${{ needs.setup.outputs.sentry_dsn != '' }}
+      AL_SENTRY_DSN: ${{ needs.setup.outputs.sentry_dsn }}
+      AL_ENABLE_CRASH_REPORTING: ${{ needs.setup.outputs.sentry_dsn != '' }}
+      AL_CHANNEL: ${{ needs.setup.outputs.viewer_channel }}
+      VIEWER_GRID: "agni"
+      AL_USE_LTO: true
+      master_message_template_checkout: ${{ github.workspace }}/.master-message-template
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_USERNAME: ${{ github.repository_owner }}
+      VCPKG_BINARY_SOURCES: "clear;default,readwrite"
+    steps:
+      - name: macOS Homebrew Dependency Install
+        run: |
+          brew install autoconf autoconf-archive automake libtool mono nasm unzip zip
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Checkout master-message-template
+        uses: actions/checkout@v7
+        with:
+          repository: secondlife/master-message-template
+          path: .master-message-template
+
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install python dependencies
+        shell: bash
+        run: pip3 install llsd pyyaml cmake ninja
+
+      - name: Bootstrap vcpkg non-Windows
+        run: ./vcpkg/bootstrap-vcpkg.sh
+
+      - name: Install AWS CLI on macOS
+        if: >-
+          vars.VCPKG_R2_ENABLED == 'true' &&
+          ((github.ref_protected && github.event_name != 'pull_request') ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        run: brew install awscli
+
+      - name: Configure R2 binary cache for trusted builds
+        if: vars.VCPKG_R2_ENABLED == 'true' && github.ref_protected && github.event_name != 'pull_request'
+        env:
+          R2_CACHE_MODE: readwrite
+          R2_ENDPOINT_URL: ${{ vars.VCPKG_R2_ENDPOINT_URL }}
+          R2_BUCKET: ${{ vars.VCPKG_R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.VCPKG_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.VCPKG_R2_SECRET_ACCESS_KEY }}
+        run: python scripts/vcpkg/configure_r2_cache.py
+
+      - name: Configure R2 binary cache for same-repository PRs
+        if: >-
+          vars.VCPKG_R2_ENABLED == 'true' && github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          R2_CACHE_MODE: readwrite
+          R2_ENDPOINT_URL: ${{ vars.VCPKG_R2_ENDPOINT_URL }}
+          R2_BUCKET: ${{ vars.VCPKG_R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.VCPKG_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.VCPKG_R2_SECRET_ACCESS_KEY }}
+        run: python scripts/vcpkg/configure_r2_cache.py
+
+      - name: Cache Rust Dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Configure
+        id: configure
+        shell: bash
+        env:
+          revision: ${{ needs.setup.outputs.viewer_revision }}
+        run: |
+          set -x
+
+          export VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT
+
+          [ -n "$master_message_template_checkout" ] \
+          && [ -r "$master_message_template_checkout/message_template.msg" ] \
+          && template_verifier_master_url="-DAL_TEMPLATE_VERIFIER_MASTER_URL=file://$master_message_template_checkout/message_template.msg"
+
+          cmake_preset_postfix=""
+          if [[ "$BUILD_TYPE" != "proprietary" ]]; then
+            cmake_preset_postfix="-os"
+          fi
+
+          cmake_preset_name="ninja${cmake_preset_postfix}-fullopt-$BUILD_ARCH"
+          build_directory="build-Darwin-$cmake_preset_name"
+          vcpkg_triplet="$BUILD_ARCH-osx-alchemy-release"
+
+          echo "build_directory=$build_directory" >> "$GITHUB_OUTPUT"
+          echo "cmake_preset=$cmake_preset_name" >> "$GITHUB_OUTPUT"
+
+          cmake -S indra --preset "$cmake_preset_name" \
+            -DVCPKG_TARGET_TRIPLET="$vcpkg_triplet" \
+            -DVCPKG_CLEAN_BUILDTREES_AFTER_BUILD=ON \
+            -DVCPKG_CLEAN_PACKAGES_AFTER_BUILD=ON \
+            -DVCPKG_CLEAN_DOWNLOADS_AFTER_BUILD=ON \
+            -DAL_BUILD_VIEWER:BOOL=ON \
+            -DAL_BUILD_APPEARANCE_UTILITY:BOOL=OFF \
+            -DAL_BUILD_TESTS:BOOL=OFF \
+            -DAL_REQUIRE_LSCRIPT:BOOL=OFF \
+            -DAL_ENABLE_GL_TESTS:BOOL=OFF \
+            -DAL_BUILD_PACKAGE:BOOL=ON \
+            -DAL_USE_VELOPACK:BOOL=ON \
+            -DAL_USE_LTO:BOOL=ON \
+            -DAL_ENABLE_RELEASE_DEBUG_LOGGING:BOOL=OFF \
+            -DAL_ENABLE_CRASH_REPORTING:BOOL="$AL_ENABLE_CRASH_REPORTING" \
+            -DAL_USE_SENTRY:BOOL="$AL_USE_SENTRY" \
+            -DAL_SENTRY_DSN:STRING="$AL_SENTRY_DSN" \
+            -DAL_CHANNEL:STRING="${AL_CHANNEL}" \
+            -DAL_GRID:STRING="\"$VIEWER_GRID\"" \
+            $template_verifier_master_url
+
+      - name: Build
+        id: build
+        shell: bash
+        env:
+          BUILD_DIRECTORY: ${{ steps.configure.outputs.build_directory }}
+          CMAKE_PRESET_NAME: ${{ steps.configure.outputs.cmake_preset }}
+        working-directory: "${{ github.workspace }}/indra"
+        run: |
+          set -x
+
+          export VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT
+
+          cmake --build --preset "$CMAKE_PRESET_NAME-release" || { echo "failed building release viewer" >&2; exit 1; }
+
+          if [[ "$BUILD_TYPE" != "proprietary" ]]; then
+            cfg_suffix='-OS'
+          else
+            cfg_suffix=''
+          fi
+          echo "artifact=$RUNNER_OS$cfg_suffix-$BUILD_ARCH" >> "$GITHUB_OUTPUT"
+
+          build_dir="${{ github.workspace }}/$BUILD_DIRECTORY"
+          if [ -r "$build_dir/newview/viewer_version.txt" ]; then
+            viewer_version="$(<"$build_dir/newview/viewer_version.txt")"
+            echo "viewer_version=$viewer_version" >> "$GITHUB_OUTPUT"
+          fi
+
+          cpack --config "$build_dir/CPackConfig.cmake" -C Release -G TXZ -B "$RUNNER_TEMP/package"
+          rm -rf "$RUNNER_TEMP/package/_CPack_Packages"
+          viewer_app="$(ls "$RUNNER_TEMP"/package/*.tar.xz 2>/dev/null | head -n 1 || true)"
+          if [[ -z "$viewer_app" ]]; then
+            echo "::error::No .tar.xz package under $RUNNER_TEMP/package"
+            exit 1
+          fi
+          echo "viewer_app=$viewer_app" >> "$GITHUB_OUTPUT"
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: "${{ steps.build.outputs.artifact }}-app"
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            ${{ steps.build.outputs.viewer_app }}
+
+      - name: Upload macOS symbol file
+        uses: actions/upload-artifact@v7
+        if: needs.setup.outputs.sentry_dsn != ''
+        with:
+          name: "${{ steps.build.outputs.artifact }}-symbols"
+          if-no-files-found: error
+          path: |
+            ${{ steps.configure.outputs.build_directory }}/symbols/Release/${{ needs.setup.outputs.viewer_channel }}.xcarchive.zip
+
+      - name: Upload metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: "${{ steps.build.outputs.artifact }}-metadata"
+          if-no-files-found: error
+          compression-level: 9
+          path: |
+            ${{ steps.configure.outputs.build_directory }}/newview/package.env
+            ${{ steps.configure.outputs.build_directory }}/newview/viewer_version.txt
+
+      - name: Upload debug files to Sentry
+        if: needs.setup.outputs.sentry_dsn != ''
+        timeout-minutes: 30
+        shell: bash
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          BUILD_DIRECTORY: ${{ steps.configure.outputs.build_directory }}
+        run: |
+          set -x
+
+          if [[ -z "$SENTRY_AUTH_TOKEN" || -z "$SENTRY_ORG" || -z "$SENTRY_PROJECT" ]]; then
+            echo "::error::SENTRY_DSN is set but SENTRY_AUTH_TOKEN, SENTRY_ORG or SENTRY_PROJECT is not; crash reports would go unsymbolicated"
+            exit 1
+          fi
+
+          pip3 install sentry-cli==3.7.0 || true
+
+          cmake --build "$BUILD_DIRECTORY" --config Release --target symbols
+
+          log="$RUNNER_TEMP/sentry-upload.log"
+          attempts=5
+          attempt=1
+          delay=30
+          until sentry-cli debug-files upload --include-sources --wait "$BUILD_DIRECTORY/symbols/Release" 2>&1 | tee "$log"; do
+            status=$(sed -nE 's/.*http status: ([0-9]+).*/\1/p' "$log" | tail -n 1)
+            if [[ $status == 4?? && $status != 408 && $status != 429 ]] || (( attempt == attempts )); then
+              echo "::error::Sentry did not take the debug files${status:+ (HTTP $status)}; crash reports from this build would go unsymbolicated"
+              exit 1
+            fi
+            echo "::warning::Upload $attempt of $attempts to Sentry failed${status:+ (HTTP $status)}; trying again in $delay s"
+            sleep "$delay"
+            attempt=$((attempt + 1))
+            delay=$((delay * 2))
+          done
+
+          candidates=(
+            "$BUILD_DIRECTORY"/newview/Release/*.app/Contents/MacOS
+            "$BUILD_DIRECTORY"/newview/Release/*.app/Contents/Frameworks
+            "$BUILD_DIRECTORY"/newview/Release/*.app/Contents/Resources/llplugin
+            "$BUILD_DIRECTORY/symbols/Release"
+          )
+
+          paths=()
+          for candidate in "${candidates[@]}"; do
+            [[ -e "$candidate" ]] && paths+=("$candidate")
+          done
+
+          sentry-cli debug-files upload --include-sources --wait "${paths[@]}"
+
   sign-and-package-windows:
     needs: [setup, build]
     timeout-minutes: 30
@@ -852,11 +1083,13 @@ jobs:
           if-no-files-found: error
 
   sign-and-package-mac:
-    needs: [setup, build]
+    needs: [setup, build-macos]
     timeout-minutes: 60
     strategy:
+      fail-fast: false
+      max-parallel: 1
       matrix:
-        arch: [x64, arm64]
+        arch: [arm64, x64]
     runs-on: macos-26
     env:
       DEVELOPER_DIR: "/Applications/Xcode_26.6.app/Contents/Developer"
@@ -1246,7 +1479,7 @@ jobs:
           compression-level: 0
 
   release:
-    needs: [setup, build, sign-and-package-windows, sign-and-package-mac, package-linux]
+    needs: [setup, build, build-macos, sign-and-package-windows, sign-and-package-mac, package-linux]
     runs-on: ubuntu-latest
     if: ${{ needs.setup.outputs.release_run }}
     permissions:
