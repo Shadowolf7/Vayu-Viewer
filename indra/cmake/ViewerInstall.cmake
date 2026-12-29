@@ -60,6 +60,9 @@ if(DARWIN)
   set(AL_INSTALL_LIBDIR "${AL_INSTALL_BUNDLE}/Contents/Frameworks")
   set(AL_INSTALL_PLUGINDIR "${AL_INSTALL_DATADIR}")
   set(al_ca_bundle_dir "${AL_INSTALL_DATADIR}")
+  # What ViewerCodeSign.cmake signs with, here and in the package steps.
+  set(AL_SIGN_PLUGIN_ENTITLEMENTS "${CMAKE_CURRENT_SOURCE_DIR}/slplugin.entitlements")
+  set(AL_SIGN_HELPER_ENTITLEMENTS "${INDRA_SOURCE_DIR}/dullahan/src/dullahan.entitlements")
 elseif(LINUX)
   set(AL_INSTALL_DATADIR ".")
   set(AL_INSTALL_BINDIR "bin")
@@ -635,8 +638,8 @@ if(DARWIN)
       CODE
         "set(AL_SIGN_BUNDLE \"\${CMAKE_INSTALL_PREFIX}/${AL_INSTALL_BUNDLE}\")
 set(AL_SIGN_IDENTITY \"${AL_SIGNING_IDENTITY}\")
-set(AL_SIGN_PLUGIN_ENTITLEMENTS \"${al_newview_dir}/slplugin.entitlements\")
-set(AL_SIGN_HELPER_ENTITLEMENTS \"${INDRA_SOURCE_DIR}/dullahan/src/dullahan.entitlements\")"
+set(AL_SIGN_PLUGIN_ENTITLEMENTS \"${AL_SIGN_PLUGIN_ENTITLEMENTS}\")
+set(AL_SIGN_HELPER_ENTITLEMENTS \"${AL_SIGN_HELPER_ENTITLEMENTS}\")"
       COMPONENT viewer
     )
     install(SCRIPT "${CMAKE_CURRENT_LIST_DIR}/ViewerCodeSign.cmake" COMPONENT viewer)
