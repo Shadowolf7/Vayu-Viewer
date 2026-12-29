@@ -108,7 +108,7 @@ protected:
     LLVector3                mCenterRegion;
     F32                      mDensity;
     S32                      mTargetPuffCount;
-    F32                      mLastAltitudeUpdate;    // last time altitude was checked
+    F64                      mLastAltitudeUpdate; // last time altitude was checked
 };
 
 class LLCloudLayer
@@ -167,7 +167,7 @@ protected:
     LLWind          *mWindp;
     LLViewerRegion  *mRegionp;
     F32             *mDensityp;            // the probability density grid
-    F32              mLastDensityUpdate;   // last time density was updated (0 = never)
+    F64              mLastDensityUpdate;   // last time density was updated (0 = never)
 
     LLCloudGroup     mCloudGroups[CLOUD_GROUPS_PER_EDGE][CLOUD_GROUPS_PER_EDGE];
 

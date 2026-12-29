@@ -240,7 +240,7 @@ protected:
         LLPointer<LLViewerObject> mObject;
         LLViewerRegion*           mSourceRegion; // for logging only, not dereferenced after the fact
         LLViewerRegion*           mRegionAtDefer; // reconciled once mObject's region differs from this
-        F32                       mExpiryTime;    // gFrameTimeSeconds value
+        F64                       mExpiryTime;    // gFrameTimeSeconds value
     };
     std::vector<LLDeferredSeatKill> mDeferredSeatKills;
     void updateDeferredSeatKills();

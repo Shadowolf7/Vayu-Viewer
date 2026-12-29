@@ -349,8 +349,8 @@ jobs:
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]
-          then pip3 install llsd cmake==4.0.0 ninja
-          else pip3 install llsd cmake ninja
+          then pip3 install llsd pyyaml cmake==4.0.0 ninja
+          else pip3 install llsd pyyaml cmake ninja
           fi
 
       - name: Bootstrap vcpkg Windows

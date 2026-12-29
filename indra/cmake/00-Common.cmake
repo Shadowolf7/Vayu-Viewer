@@ -513,19 +513,23 @@ elseif(LINUX)
       "LINKER:--no-undefined"
   )
 elseif(DARWIN)
+  include(CheckLinkerFlag)
+  check_linker_flag(CXX "LINKER:-duplicate_symbols,error" AL_LINKER_HAS_DUPLICATE_SYMBOLS_ERROR)
   # Under -dead_strip, ld only warns of a symbol defined both in an object and
   # in an archive member it loads, and keeps the object's: a stub in a test, or
   # a stray copy in the viewer, silently replaces the real one. An error, as
-  # GNU ld and MSVC make it.
+  # GNU ld and MSVC make it, where the linker supports the flag (Xcode 27+).
   target_link_options(
     al_flags
     INTERFACE
       $<$<CONFIG:${AL_OPTIMIZED_CONFIGS}>:LINKER:-dead_strip>
-      "LINKER:-duplicate_symbols,error"
       LINKER:-dead_strip_dylibs
       "LINKER:-headerpad_max_install_names"
       "LINKER:-search_paths_first"
   )
+  if(AL_LINKER_HAS_DUPLICATE_SYMBOLS_ERROR)
+    target_link_options(al_flags INTERFACE "LINKER:-duplicate_symbols,error")
+  endif()
   # ld64 needs somewhere to keep LTO intermediates or dsymutil finds no symbols.
   if(AL_USE_LTO AND NOT XCODE)
     target_link_options(

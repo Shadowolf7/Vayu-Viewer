@@ -541,7 +541,7 @@ public:
     // this region (most modern sims don't); if not, generateDensity()
     // synthesizes a substitute after mFirstWindLayerReceivedTime + 3s.
     bool        mGotClouds = false;
-    F32         mFirstWindLayerReceivedTime = 0.f;
+    F64                      mFirstWindLayerReceivedTime = 0.0;
     LLViewerParcelOverlay   *mParcelOverlay;
 
     F32Bits mBitsReceived;

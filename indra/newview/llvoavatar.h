@@ -987,7 +987,7 @@ public:
     matrix_palette_cache_t mMatrixPaletteCache;
 
     S32             mNextFrameForExtentUpdate = 0;
-    F32             mNextVoiceVisualizerUpdate = 0.f;
+    F64             mNextVoiceVisualizerUpdate = 0.0;
 
 protected:
     void            releaseMeshData();
