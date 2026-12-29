@@ -18,11 +18,12 @@ Perhaps my most notable unique feature is Block Compression. Textures are decode
 
 ## Download
 
-- **Windows** — [latest release](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_1/Vayu_Beta_26_4_0_1_x86_64_Setup.exe): `_Setup.exe` to install.
-- **Windows Portable** — [latest release](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_1/Vayu_Beta_26_4_0_1_x86_64_Portable.zip): `_Portable.zip` to run without installing.
-- **macOS (Apple Silicon)** — [latest release](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_1/Vayu_Beta_26_4_0_1_arm64.dmg): `_arm64.dmg` for M-series Macs.
-- **macOS (Intel)** — [latest release](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_1/Vayu_Beta_26_4_0_1_x86_64.dmg): `_x86_64.dmg` for Intel Macs.
-- **Linux** — [latest release](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_1/Vayu_Beta_26_4_0_1_x86_64.tar.xz): `.tar.xz` application bundle.
+- **Windows** — [Vayu Beta 26.5.1.69125 Setup](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_x86_64_Setup.exe): `_Setup.exe` to install.
+- **Windows Portable** — [Vayu Beta 26.5.1.69125 Portable](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_x86_64_Portable.zip): `_Portable.zip` to run without installing.
+- **macOS (Apple Silicon)** — [Vayu Beta 26.5.1.69125 arm64](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_arm64.dmg): `_arm64.dmg` for M-series Macs.
+- **macOS (Intel)** — [Vayu Beta 26.5.1.69125 Intel](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_x86_64.dmg): `_x86_64.dmg` for Intel Macs.
+- **Linux (x86_64)** — [AppImage](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_x86_64.AppImage) | [.tar.xz](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_x86_64.tar.xz)
+- **Linux (ARM64)** — [AppImage](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_arm64.AppImage) | [.tar.xz](https://github.com/Shadowolf7/Vayu-Viewer/releases/download/Vayu_Beta_2/Vayu_Beta_26_5_1_69125_arm64.tar.xz)
 
 See the [releases page](https://github.com/Shadowolf7/Vayu-Viewer/releases) for all versions.
 
