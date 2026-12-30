@@ -2096,7 +2096,7 @@ namespace
     // A texture that counts what its GL texture tells it of the mask answer.
     struct MaskWatcher : public LLGLTexture
     {
-        MaskWatcher() : LLGLTexture(32, 32, 4, false) {}
+        explicit MaskWatcher(bool usemipmaps = false) : LLGLTexture(32, 32, 4, usemipmaps) {}
         void onAlphaMaskChanged() override { ++mChanges; }
         S32  mChanges = 0;
     };
@@ -2188,6 +2188,164 @@ namespace
         settle();
         CHECK_FALSE(img->getIsAlphaMask());
         CHECK(owner->mChanges == 3);
+    }
+
+    TEST_CASE_METHOD(llimagegl_data, "LLImageGL: a 2-component BC5 upload keeps identity swizzle instead of luminance-alpha", "[LLImageGL]")
+    {
+        constexpr U16         W = 16, H = 16;
+        LLPointer<LLImageRaw> src = new LLImageRaw(W, H, 3);
+        U8*                   d   = src->getData();
+        for (size_t i = 0; i < (size_t)W * H; ++i)
+        {
+            d[i * 3 + 0] = 200;
+            d[i * 3 + 1] = 60;
+            d[i * 3 + 2] = 255;
+        }
+
+        auto comp = std::make_shared<VayuBlockCompressionResult>();
+        REQUIRE(VayuImageBlockCompressor::encode(src.get(), *comp, EVayuBlockCompressionFormat::Auto, EVayuTextureJob::PBRNormal));
+        REQUIRE(comp->mFormat == EVayuBlockCompressionFormat::BC5);
+        REQUIRE(comp->mComponents == 2);
+        REQUIRE(comp->mGLInternalFormat == GL_COMPRESSED_RG_RGTC2);
+
+        // Warm-cache-style 2-component bufferless raw image carrying the BC5 result.
+        LLPointer<LLImageRaw> cached = new LLImageRaw();
+        cached->setSize(comp->mWidth, comp->mHeight, comp->mComponents);
+        cached->setTextureJob(EVayuTextureJob::PBRNormal);
+        cached->setBlockCompressionResult(comp);
+
+        LLPointer<LLImageGL> img = new LLImageGL(/*usemipmaps=*/true);
+        img->setTextureJob(EVayuTextureJob::PBRNormal);
+        REQUIRE(img->createGLTexture(0, cached.get()));
+        CHECK(img->getStorageInternalFormat() == (S32)GL_COMPRESSED_RG_RGTC2);
+        CHECK(img->getPrimaryFormat() == (LLGLenum)GL_RG);
+        CHECK(img->getMaxAlpha() == 255);
+        CHECK(img->getMinAlpha() == 255);
+
+        bindForRead(img.get());
+        GLint mask[4] = { 0, 0, 0, 0 };
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
+        CHECK((S32)mask[0] == (S32)GL_RED);
+        CHECK((S32)mask[1] == (S32)GL_GREEN);
+        CHECK((S32)mask[2] == (S32)GL_BLUE);
+        CHECK((S32)mask[3] == (S32)GL_ALPHA);
+
+        REQUIRE(img->scaleDown(1));
+        bindForRead(img.get());
+        std::memset(mask, 0, sizeof(mask));
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
+        CHECK((S32)mask[0] == (S32)GL_RED);
+        CHECK((S32)mask[1] == (S32)GL_GREEN);
+        CHECK((S32)mask[2] == (S32)GL_BLUE);
+        CHECK((S32)mask[3] == (S32)GL_ALPHA);
+
+        // Changing job invalidates cached component format; uncompressed 2-component upload
+        // on the same object still applies luminance-alpha swizzle.
+        img->setTextureJob(EVayuTextureJob::Unknown);
+        REQUIRE(img->createGLTexture(0, makeRaw(8, 8, 2, 0x80).get()));
+        bindForRead(img.get());
+        std::memset(mask, 0, sizeof(mask));
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
+        CHECK((S32)mask[0] == (S32)GL_RED);
+        CHECK((S32)mask[1] == (S32)GL_RED);
+        CHECK((S32)mask[2] == (S32)GL_RED);
+        CHECK((S32)mask[3] == (S32)GL_GREEN);
+
+        gGL.getTextureSlot(0)->unbind();
+        CHECK(glGetError() == GLenum(GL_NO_ERROR));
+    }
+
+    TEST_CASE_METHOD(llimagegl_data, "LLImageGL: block-compressed uploads notify the owner when the alpha-mask verdict changes",
+                     "[LLImageGL]")
+    {
+        auto makeCompressedAlphaRaw = [](bool mask, U16 side = 32)
+        {
+            LLPointer<LLImageRaw> raw  = makeAlphaRaw(mask, side);
+            auto                  comp = std::make_shared<VayuBlockCompressionResult>();
+            REQUIRE(VayuImageBlockCompressor::encode(raw.get(), *comp, EVayuBlockCompressionFormat::Auto, EVayuTextureJob::RGBA));
+            REQUIRE(comp->mIsMask == mask);
+            raw->setBlockCompressionResult(comp);
+            return raw;
+        };
+
+        // Part A: main-thread BC upload.
+        {
+            LLPointer<MaskWatcher> owner = new MaskWatcher(/*usemipmaps=*/true);
+            owner->generateGLTexture();
+            LLPointer<LLImageGL> img = owner->getGLTexture();
+
+            REQUIRE(img->createGLTexture(0, makeCompressedAlphaRaw(true).get()));
+            CHECK(img->getIsAlphaMask());
+            CHECK(owner->mChanges == 1);
+
+            UNSCOPED_INFO("the same answer again is no change");
+            REQUIRE(img->createGLTexture(0, makeCompressedAlphaRaw(true).get()));
+            CHECK(owner->mChanges == 1);
+
+            REQUIRE(img->createGLTexture(0, makeCompressedAlphaRaw(false).get()));
+            CHECK_FALSE(img->getIsAlphaMask());
+            CHECK(owner->mChanges == 2);
+        }
+
+        // Part B: off-thread staged BC upload via LLImageGLThread.
+        {
+            LL::WorkQueue mainloop("mainloop");
+            LLImageGLThread::createInstance(gl->window());
+            struct ThreadEnd
+            {
+                ~ThreadEnd() { LLImageGLThread::deleteSingleton(); }
+            } thread_end;
+
+            LLPointer<MaskWatcher> owner = new MaskWatcher(/*usemipmaps=*/true);
+            owner->generateGLTexture();
+            LLPointer<LLImageGL> img = owner->getGLTexture();
+
+            const auto deadline      = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            auto       postOffThread = [&](const LLPointer<LLImageRaw>& raw)
+            {
+                std::atomic<bool> worker_done{ false };
+                std::atomic<bool> worker_ok{ false };
+                img->beginUpload(raw->getComponents());
+                LLImageGLThread::instance().post(
+                    [img, raw, &worker_done, &worker_ok]()
+                    {
+                        worker_ok   = img->createGLTexture(0, raw.get());
+                        worker_done = true;
+                    });
+                while (!worker_done && std::chrono::steady_clock::now() < deadline)
+                {
+                    mainloop.runPending();
+                    ms_sleep(1);
+                }
+                mainloop.runPending();
+                REQUIRE(worker_done.load());
+                REQUIRE(worker_ok.load());
+            };
+            auto publishAll = [&]()
+            {
+                while (LLImageGL::publishUploads() > 0 && std::chrono::steady_clock::now() < deadline)
+                {
+                    ms_sleep(1);
+                }
+            };
+
+            postOffThread(makeCompressedAlphaRaw(true));
+            UNSCOPED_INFO("staged before publish");
+            CHECK_FALSE(img->getIsAlphaMask());
+            CHECK(owner->mChanges == 0);
+            publishAll();
+            CHECK(img->getIsAlphaMask());
+            CHECK(owner->mChanges == 1);
+
+            postOffThread(makeCompressedAlphaRaw(false));
+            publishAll();
+            CHECK_FALSE(img->getIsAlphaMask());
+            CHECK(owner->mChanges == 2);
+
+            LLImageGLThread::deleteSingleton();
+        }
+
+        CHECK(glGetError() == GLenum(GL_NO_ERROR));
     }
 
     TEST_CASE("LLImageGL: formatHasAlpha distinguishes alpha from non-alpha formats", "[LLImageGL]")

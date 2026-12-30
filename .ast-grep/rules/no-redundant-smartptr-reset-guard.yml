@@ -1,0 +1,12 @@
+id: no-redundant-smartptr-reset-guard
+message: "Redundant null guard: calling .reset() on a smart pointer is guaranteed to be a no-op when null. Remove the outer 'if' check."
+severity: error
+language: cpp
+rule:
+  any:
+    - pattern: "if ($P) { $P.reset(); }"
+    - pattern: "if ($P) $P.reset();"
+    - pattern: "if ($P != nullptr) { $P.reset(); }"
+    - pattern: "if ($P != nullptr) $P.reset();"
+    - pattern: "if ($P != NULL) { $P.reset(); }"
+    - pattern: "if ($P != NULL) $P.reset();"

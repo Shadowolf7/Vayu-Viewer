@@ -4,6 +4,7 @@ severity: error
 language: cpp
 files:
   - "indra/newview/**"
+  - "indra/llrender/**"
 rule:
   any:
     - pattern: "$$$PRE && mTextureJob != EVayuTextureJob::Unknown"

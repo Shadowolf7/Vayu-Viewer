@@ -2793,7 +2793,7 @@ void LLImageGL::setStagedIsMask(bool is_mask)
         return;
     }
 
-    mIsMask = is_mask;
+    setIsMask(is_mask);
 }
 
 void LLImageGL::clearAlphaAnalysis()
@@ -2840,7 +2840,7 @@ void LLImageGL::publishPendingAlpha()
     }
     if (mPendingAlpha.mHasIsMask)
     {
-        mIsMask = mPendingAlpha.mIsMask;
+        setIsMask(mPendingAlpha.mIsMask);
     }
     mPendingAlpha = PendingAlpha();
 }
@@ -3322,6 +3322,7 @@ void LLImageGL::calcAlphaChannelOffsetAndStride()
         mAlphaStride = 2;
         break;
     case GL_RED:
+    case GL_RG:
     case GL_RGB:
     case GL_SRGB:
         // The texture the format is for has no alpha. Staged while an upload is in flight:
@@ -3439,11 +3440,23 @@ void LLImageGL::resolveComponentFormat(S8 components)
         mFormatType = GL_UNSIGNED_BYTE;
         break;
     case 2:
-        // Two-channel (luminance + alpha): RG8 under the matching swizzle, the
-        // same way.
-        mFormatInternal = GL_LUMINANCE8_ALPHA8;
-        mFormatPrimary = GL_LUMINANCE_ALPHA;
-        mFormatType = GL_UNSIGNED_BYTE;
+        if (mTextureJob == EVayuTextureJob::PBRNormal)
+        {
+            // Two-channel linear tangent-space normal map (RG = X, Y; Z reconstructed in shader).
+            // Never classify as legacy GL_LUMINANCE_ALPHA, which would apply an {R, R, R, G}
+            // swizzle and treat channel 1 (normal Y) as alpha.
+            mFormatInternal = GL_RG8;
+            mFormatPrimary  = GL_RG;
+            mFormatType     = GL_UNSIGNED_BYTE;
+        }
+        else
+        {
+            // Two-channel (luminance + alpha): RG8 under the matching swizzle, the
+            // same way.
+            mFormatInternal = GL_LUMINANCE8_ALPHA8;
+            mFormatPrimary  = GL_LUMINANCE_ALPHA;
+            mFormatType     = GL_UNSIGNED_BYTE;
+        }
         break;
     case 3:
         // sRGB, not linear. The bits are identical either way -- an 8-bit texture

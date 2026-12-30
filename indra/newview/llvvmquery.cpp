@@ -147,35 +147,33 @@ namespace
         // Determine target asset feed, architecture token, and installer extension for this platform
 #if LL_WINDOWS
 #if defined(_M_ARM64) || defined(__aarch64__)
-        const std::string target_feed = "releases.win-arm64.json";
-        const std::string arch_token  = "arm64";
+        constexpr std::string_view target_feed = "releases.win-arm64.json";
+        constexpr std::string_view arch_token  = "arm64";
 #else
-        const std::string target_feed = "releases.win.json";
-        const std::string arch_token  = "x86_64";
+        constexpr std::string_view target_feed = "releases.win.json";
+        constexpr std::string_view arch_token  = "x86_64";
 #endif
-        const std::string installer_ext = "_Setup.exe";
+        constexpr std::string_view installer_ext = "_Setup.exe";
 #elif LL_DARWIN
 #if defined(__aarch64__) || defined(__arm64__)
-        const std::string target_feed = "releases.osx-arm64.json";
-        const std::string arch_token  = "arm64";
+        constexpr std::string_view target_feed = "releases.osx-arm64.json";
+        constexpr std::string_view arch_token  = "arm64";
 #else
-        const std::string target_feed = "releases.osx-x64.json";
-        const std::string arch_token  = "x86_64";
+        constexpr std::string_view target_feed = "releases.osx-x64.json";
+        constexpr std::string_view arch_token  = "x86_64";
 #endif
-        const std::string installer_ext = ".dmg";
+        constexpr std::string_view installer_ext = ".dmg";
 #elif LL_LINUX
 #if defined(__aarch64__) || defined(__arm64__)
-        const std::string target_feed = "releases.linux-arm64.json";
-        const std::string arch_token  = "arm64";
+        constexpr std::string_view target_feed = "releases.linux-arm64.json";
+        constexpr std::string_view arch_token  = "arm64";
 #else
-        const std::string target_feed = "releases.linux-x64.json";
-        const std::string arch_token  = "x86_64";
+        constexpr std::string_view target_feed = "releases.linux-x64.json";
+        constexpr std::string_view arch_token  = "x86_64";
 #endif
-        const std::string installer_ext = ".tar.xz";
+        constexpr std::string_view installer_ext = ".tar.xz";
 #else
-        const std::string target_feed = "";
-        const std::string arch_token    = "";
-        const std::string installer_ext = "";
+#error "Unsupported platform for Vayu update feed"
 #endif
 
         // Query GitHub Releases API directly for Shadowolf7/Vayu-Viewer
@@ -300,7 +298,7 @@ namespace
                     if (asset["name"].get(name) == simdjson::SUCCESS &&
                         asset["browser_download_url"].get(download_url) == simdjson::SUCCESS)
                     {
-                        if (!target_feed.empty() && name == target_feed)
+                        if (name == target_feed)
                         {
                             auto last_slash = download_url.rfind('/');
                             if (last_slash != std::string_view::npos)
@@ -309,9 +307,9 @@ namespace
                             }
                         }
 
-                        if (!installer_ext.empty() && name.ends_with(installer_ext))
+                        if (name.ends_with(installer_ext))
                         {
-                            bool arch_match = (!arch_token.empty() && name.find(arch_token) != std::string_view::npos);
+                            bool arch_match = (name.find(arch_token) != std::string_view::npos);
 #if LL_WINDOWS && !defined(_M_ARM64) && !defined(__aarch64__)
                             arch_match = arch_match || (name.find("arm64") == std::string_view::npos);
 #endif

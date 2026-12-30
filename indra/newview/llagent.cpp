@@ -4441,12 +4441,9 @@ void LLAgent::handleTeleportFinished()
 
     // Release held keys, reset key states, and re-synchronize modifier keys
     // upon arrival to prevent stuck keys, orphan PTT mic states, or phantom modifiers.
-    if (gKeyboard)
-    {
-        gKeyboard->resetKeyDownAndHandle();
-        gKeyboard->resetKeys();
-        gKeyboard->resetMaskKeys();
-    }
+    gKeyboard->resetKeyDownAndHandle();
+    gKeyboard->resetKeys();
+    gKeyboard->resetMaskKeys();
 }
 
 void LLAgent::handleTeleportFailed()
@@ -4481,12 +4478,9 @@ void LLAgent::handleTeleportFailed()
 
     LLPerfStats::tunables.autoTuneTimeout = true;
 
-    if (gKeyboard)
-    {
-        gKeyboard->resetKeyDownAndHandle();
-        gKeyboard->resetKeys();
-        gKeyboard->resetMaskKeys();
-    }
+    gKeyboard->resetKeyDownAndHandle();
+    gKeyboard->resetKeys();
+    gKeyboard->resetMaskKeys();
 }
 
 /*static*/

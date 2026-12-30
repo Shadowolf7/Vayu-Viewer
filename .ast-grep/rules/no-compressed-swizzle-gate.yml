@@ -1,0 +1,30 @@
+id: no-compressed-swizzle-gate
+message: "Do not gate deprecated-format swizzles on compressed upload checks. Resolve the format and mDeprecatedSourceFormat from mTextureJob at birth in LLImageGL::resolveComponentFormat() instead."
+severity: error
+language: cpp
+files:
+  - "indra/llrender/**"
+rule:
+  kind: if_statement
+  all:
+    - has:
+        field: condition
+        has:
+          stopBy: end
+          any:
+            - pattern: "$OBJ.compressed()"
+            - pattern: "isStorageCompressed()"
+            - pattern: "$OBJ->isStorageCompressed()"
+            - pattern: "isCompressedFormat($$$ARGS)"
+            - pattern: "LLImageGL::isCompressedFormat($$$ARGS)"
+    - any:
+        - has:
+            field: condition
+            has:
+              stopBy: end
+              pattern: "mDeprecatedSourceFormat"
+        - has:
+            field: consequence
+            has:
+              stopBy: end
+              pattern: "applySwizzleForDeprecatedFormat($$$ARGS)"

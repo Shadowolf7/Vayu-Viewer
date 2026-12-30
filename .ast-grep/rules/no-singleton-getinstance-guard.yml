@@ -1,0 +1,15 @@
+id: no-singleton-getinstance-guard
+message: "Redundant guard: LLSingleton::getInstance() constructs on demand and never returns null. Call $CLASS::instance() directly, or check $CLASS::instanceExists() only where startup/teardown ordering genuinely requires it."
+severity: error
+language: cpp
+rule:
+  any:
+    - pattern: "if ($CLASS::getInstance()) { $$$BODY }"
+    - pattern: "if (!$CLASS::getInstance()) { $$$BODY }"
+    - pattern: "if ($CLASS::getInstance() != nullptr) { $$$BODY }"
+    - pattern: "if ($CLASS::getInstance() == nullptr) { $$$BODY }"
+    - pattern: "if ($CLASS::getInstance() != NULL) { $$$BODY }"
+    - pattern: "if ($CLASS::getInstance() == NULL) { $$$BODY }"
+    - pattern: "$CLASS::getInstance() && $$$POST"
+    - pattern: "$$$PRE && $CLASS::getInstance()"
+    - pattern: "$$$PRE && $CLASS::getInstance() && $$$POST"

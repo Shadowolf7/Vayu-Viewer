@@ -78,7 +78,8 @@ void LLVOClouds::idleUpdate(LLAgent &agent, const F64 &time)
     LLSettingsSky::ptr_t skyp = LLEnvironment::instance().getCurrentSky();
     if (!skyp)
     {
-        return; // paranoia
+        // getCurrentSky() returns null during early startup or environment transitions.
+        return;
     }
 
     // With PBR, some published EE midday settings set the ambient light to

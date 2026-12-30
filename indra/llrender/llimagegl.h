@@ -369,7 +369,14 @@ public:
 
     void setExplicitFormat(LLGLint internal_format, LLGLenum primary_format, LLGLenum type_format = 0, bool swap_bytes = false);
     void setComponents(S8 ncomponents) { mComponents = ncomponents; }
-    void setTextureJob(EVayuTextureJob job) { mTextureJob = job; }
+    void setTextureJob(EVayuTextureJob job)
+    {
+        if (mTextureJob != job)
+        {
+            mTextureJob       = job;
+            mFormatComponents = -1;
+        }
+    }
     EVayuTextureJob getTextureJob() const { return mTextureJob; }
 
     // While an off-thread upload is in flight the members below describe the texture

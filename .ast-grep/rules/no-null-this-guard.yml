@@ -1,0 +1,16 @@
+id: no-null-this-guard
+message: "Redundant guard: 'this' cannot be null in well-defined C++. Remove the null check and establish valid object lifetimes upstream."
+severity: error
+language: cpp
+rule:
+  any:
+    - pattern: "if (!this) { $$$BODY }"
+    - pattern: "if (!this) $STMT"
+    - pattern: "if (this == nullptr) { $$$BODY }"
+    - pattern: "if (this == nullptr) $STMT"
+    - pattern: "if (this != nullptr) { $$$BODY }"
+    - pattern: "if (this != nullptr) $STMT"
+    - pattern: "if (this == NULL) { $$$BODY }"
+    - pattern: "if (this == NULL) $STMT"
+    - pattern: "if (this != NULL) { $$$BODY }"
+    - pattern: "if (this != NULL) $STMT"

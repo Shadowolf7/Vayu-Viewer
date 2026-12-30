@@ -1081,20 +1081,17 @@ void LLTextureView::draw()
 
         if (!mOrderFetch)
         {
-            if (LLSelectMgr::getInstance())
+            struct CollectSelected : public LLSelectedTEFunctor
             {
-                struct CollectSelected : public LLSelectedTEFunctor
+                bool apply(LLViewerObject* object, S32 te) override
                 {
-                    bool apply(LLViewerObject* object, S32 te) override
-                    {
-                        selected_images.push_back(object->getTEImage(te));
-                        return false;
-                    }
-                } collect_selected;
-                LLSelectMgr::getInstance()->getSelection()->applyToTEs(&collect_selected, false);
-                std::sort(selected_images.begin(), selected_images.end());
-                selected_images.erase(std::unique(selected_images.begin(), selected_images.end()), selected_images.end());
-            }
+                    selected_images.push_back(object->getTEImage(te));
+                    return false;
+                }
+            } collect_selected;
+            LLSelectMgr::instance().getSelection()->applyToTEs(&collect_selected, false);
+            std::sort(selected_images.begin(), selected_images.end());
+            selected_images.erase(std::unique(selected_images.begin(), selected_images.end()), selected_images.end());
 
             if (LLSelectNode* hover_node = LLSelectMgr::instance().getHoverNode())
             {
