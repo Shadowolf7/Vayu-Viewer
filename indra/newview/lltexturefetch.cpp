@@ -1306,18 +1306,7 @@ bool LLTextureFetchWorker::doWork(S32 param)
             }
             else if ((mUrl.empty() || mFTType==FTT_SERVER_BAKE) && mFetcher->canLoadFromCache())
             {
-                bool probe_bc = false;
-                if (offset == 0 && mAllowCompression && !mNeedsAux)
-                {
-                    switch (mTextureJob)
-                    {
-                        case EVayuTextureJob::Unknown:
-                            break;
-                        default:
-                            probe_bc = true;
-                            break;
-                    }
-                }
+                const bool probe_bc = (offset == 0 && mAllowCompression && !mNeedsAux);
                 ++mCacheReadCount;
                 CacheReadResponder* responder = new CacheReadResponder(mFetcher, mID, mFormattedImage);
                 mCacheReadTimer.reset();

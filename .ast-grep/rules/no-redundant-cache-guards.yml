@@ -4,5 +4,35 @@ severity: error
 language: cpp
 rule:
   any:
-    - pattern: "if (comp_res && !comp_res->mBuffer.empty()) { $$$BODY }"
     - pattern: "if (mBCOOnly && mRawDiscardLevel < 0) { $$$BODY }"
+    # Match left-associative && chains: (... && $COMP) && !$COMP->mBuffer.empty() and $COMP && !$COMP->mBuffer.empty()
+    # Separate entries so each branch gets an independent metavariable binding for $COMP.
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: "^&&$"
+        - has:
+            field: left
+            kind: binary_expression
+            all:
+              - has:
+                  field: operator
+                  regex: "^&&$"
+              - has:
+                  field: right
+                  pattern: "$COMP"
+        - has:
+            field: right
+            pattern: "!$COMP->mBuffer.empty()"
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: "^&&$"
+        - has:
+            field: left
+            pattern: "$COMP"
+        - has:
+            field: right
+            pattern: "!$COMP->mBuffer.empty()"

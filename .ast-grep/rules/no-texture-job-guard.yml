@@ -11,3 +11,20 @@ rule:
     - pattern: "mTextureJob != EVayuTextureJob::Unknown && $$$POST"
     - pattern: "if (mTextureJob != EVayuTextureJob::Unknown) { $$$BODY }"
     - pattern: "if (mTextureJob == EVayuTextureJob::Unknown) { $$$BODY }"
+    - kind: switch_statement
+      all:
+        - has:
+            field: condition
+            has:
+              stopBy: end
+              kind: identifier
+              regex: "^mTextureJob$"
+        - has:
+            field: body
+            has:
+              stopBy: end
+              kind: case_statement
+              has:
+                field: value
+                kind: qualified_identifier
+                regex: "^EVayuTextureJob::Unknown$"

@@ -2268,8 +2268,6 @@ bool LLImageGL::createGLTexture(S32 discard_level, const LLImageRaw* imageraw, S
         return false;
     }
 
-    const bool had_explicit_format = mHasExplicitFormat;
-
     if (mHasExplicitFormat &&
         ((mFormatPrimary == GL_RGBA && mComponents < 4) ||
          (mFormatPrimary == GL_RGB  && mComponents < 3)))
@@ -2311,7 +2309,7 @@ bool LLImageGL::createGLTexture(S32 discard_level, const LLImageRaw* imageraw, S
     // upload that brought it, which is how a later raw upload found a compressed format
     // waiting for it with no mips to give.
     const std::shared_ptr<VayuBlockCompressionResult> comp = imageraw->getBlockCompressionResult();
-    if (!had_explicit_format && comp && !comp->mBuffer.empty())
+    if (comp)
     {
         // Staged like every other alpha fact: off the main thread getMask and
         // getIsAlphaMask may be reading the published verdict as this runs.

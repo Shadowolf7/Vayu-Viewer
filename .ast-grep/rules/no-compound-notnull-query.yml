@@ -1,5 +1,5 @@
 id: no-compound-notnull-query
-message: "Redundant guard: Do not chain $P.notNull() with a state query on internal objects. The lifecycle must establish validity upstream."
+message: "Redundant guard: Do not chain $P.notNull() or implicit-bool $P with a state query on internal objects. The lifecycle must establish validity upstream."
 severity: error
 language: cpp
 rule:
@@ -8,7 +8,87 @@ rule:
     - pattern: "if ($$$PRE && $P.notNull() && $P->hasBlockCompressionResult() && $$$POST) { $$$BODY }"
     - pattern: "if ($P.notNull() && $P->hasBlockCompressionResult() && $$$POST) { $$$BODY }"
     - pattern: "if ($P.notNull() && $P->hasBlockCompressionResult()) { $$$BODY }"
+    - pattern: "if ($$$PRE && $P.notNull() && $P->getBlockCompressionResult()) { $$$BODY }"
+    - pattern: "if ($$$PRE && $P.notNull() && $P->getBlockCompressionResult() && $$$POST) { $$$BODY }"
+    - pattern: "if ($P.notNull() && $P->getBlockCompressionResult() && $$$POST) { $$$BODY }"
+    - pattern: "if ($P.notNull() && $P->getBlockCompressionResult()) { $$$BODY }"
+    - pattern: "if ($$$PRE && $P.notNull() && !$P->getBlockCompressionResult()) { $$$BODY }"
+    - pattern: "if ($$$PRE && $P.notNull() && !$P->getBlockCompressionResult() && $$$POST) { $$$BODY }"
+    - pattern: "if ($P.notNull() && !$P->getBlockCompressionResult() && $$$POST) { $$$BODY }"
+    - pattern: "if ($P.notNull() && !$P->getBlockCompressionResult()) { $$$BODY }"
     - pattern: "if ($$$PRE && $P.notNull() && $P->isDead()) { $$$BODY }"
     - pattern: "if ($$$PRE && $P.notNull() && $P->isDead() && $$$POST) { $$$BODY }"
     - pattern: "if ($P.notNull() && $P->isDead() && $$$POST) { $$$BODY }"
     - pattern: "if ($P.notNull() && $P->isDead()) { $$$BODY }"
+    # Match left-associative && chains: (... && $P) && $P->... and $P && $P->...
+    # Separate entries so each branch gets an independent metavariable binding for $P.
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: "^&&$"
+        - has:
+            field: left
+            kind: binary_expression
+            all:
+              - has:
+                  field: operator
+                  regex: "^&&$"
+              - has:
+                  field: right
+                  pattern: "$P"
+        - has:
+            field: right
+            any:
+              - pattern: "$P->hasBlockCompressionResult()"
+              - pattern: "$P->getBlockCompressionResult()"
+              - pattern: "!$P->getBlockCompressionResult()"
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: "^&&$"
+        - has:
+            field: left
+            pattern: "$P"
+        - has:
+            field: right
+            any:
+              - pattern: "$P->hasBlockCompressionResult()"
+              - pattern: "$P->getBlockCompressionResult()"
+              - pattern: "!$P->getBlockCompressionResult()"
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: "^&&$"
+        - has:
+            field: left
+            kind: binary_expression
+            all:
+              - has:
+                  field: operator
+                  regex: "^&&$"
+              - has:
+                  field: right
+                  pattern: "$P.notNull()"
+        - has:
+            field: right
+            any:
+              - pattern: "$P->hasBlockCompressionResult()"
+              - pattern: "$P->getBlockCompressionResult()"
+              - pattern: "!$P->getBlockCompressionResult()"
+    - kind: binary_expression
+      all:
+        - has:
+            field: operator
+            regex: "^&&$"
+        - has:
+            field: left
+            pattern: "$P.notNull()"
+        - has:
+            field: right
+            any:
+              - pattern: "$P->hasBlockCompressionResult()"
+              - pattern: "$P->getBlockCompressionResult()"
+              - pattern: "!$P->getBlockCompressionResult()"

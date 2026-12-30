@@ -763,7 +763,7 @@ bool LLTextureCacheRemoteWorker::doWrite()
         }
     }
 
-    if ((mBCOOnly || mDataSize > 0) && mRawImage && mRawImage->hasBlockCompressionResult())
+    if ((mBCOOnly || mDataSize > 0) && mRawImage->hasBlockCompressionResult())
     {
         auto comp_res = mRawImage->getBlockCompressionResult();
         const EVayuTextureJob  job      = mRawImage->getTextureJob();
@@ -1240,6 +1240,10 @@ bool LLTextureCache::readBCEntry(const LLUUID&           id,
 
         if (fh.mMeta.mDiscardLevel == discard_level)
         {
+            if (fh.mBufferSize == 0)
+            {
+                continue;
+            }
             buffer.resize((size_t)fh.mBufferSize);
             in.read(reinterpret_cast<char*>(buffer.data()), (std::streamsize)fh.mBufferSize);
             if (static_cast<size_t>(in.gcount()) != fh.mBufferSize)

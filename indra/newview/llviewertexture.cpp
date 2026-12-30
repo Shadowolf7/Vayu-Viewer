@@ -862,14 +862,6 @@ void LLViewerTexture::dump()
 
 void LLViewerTexture::setTextureJob(EVayuTextureJob job)
 {
-    // Local engine files and placeholders never receive compressible jobs; they stay raw.
-    if (const auto* fetched = dynamic_cast<const LLViewerFetchedTexture*>(this))
-    {
-        if (fetched->getFTType() == FTT_LOCAL_FILE)
-        {
-            return;
-        }
-    }
     if (mTextureJob != job)
     {
         mTextureJob = job;
@@ -1450,6 +1442,16 @@ S32 LLViewerFetchedTexture::getCategory() const
     return mBoostLevel;
 }
 
+void LLViewerFetchedTexture::setTextureJob(EVayuTextureJob job)
+{
+    // Local engine files and placeholders stay raw and never receive slot jobs.
+    if (mFTType == FTT_LOCAL_FILE)
+    {
+        return;
+    }
+    LLViewerTexture::setTextureJob(job);
+}
+
 void LLViewerFetchedTexture::cleanup()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
@@ -1488,16 +1490,9 @@ void LLViewerFetchedTexture::loadFromFastCache()
     }
     mInFastCacheList = false;
 
-    switch (mTextureJob)
+    if (allowsBlockCompression())
     {
-        case EVayuTextureJob::Unknown:
-            break;
-        default:
-            if (allowsBlockCompression())
-            {
-                return;
-            }
-            break;
+        return;
     }
 
     add(LLTextureFetch::sCacheAttempt, 1.0);

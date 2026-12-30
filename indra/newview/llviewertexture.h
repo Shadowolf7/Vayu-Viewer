@@ -151,7 +151,7 @@ public:
     void setTextureListType(S32 tex_type) { mTextureListType = tex_type; }
     S32 getTextureListType() { return mTextureListType; }
 
-    void setTextureJob(EVayuTextureJob job);
+    virtual void    setTextureJob(EVayuTextureJob job);
     EVayuTextureJob getTextureJob() const { return mTextureJob; }
 
     void addTextureStats(F32 virtual_size, bool needs_gltexture = true) const;
@@ -471,6 +471,7 @@ public:
     void        loadFromFastCache();
     void        setInFastCacheList(bool in_list) { mInFastCacheList = in_list; }
     bool        isInFastCacheList() { return mInFastCacheList; }
+    void        setTextureJob(EVayuTextureJob job) override;
     bool        allowsBlockCompression();
 
     /*virtual*/bool  isActiveFetching() override; //is actively in fetching by the fetching pipeline.

@@ -221,7 +221,7 @@ bool ImageRequest::processRequest()
         mErrorString = LLImage::getLastThreadError();
     }
 
-    if (done && mDecodedRaw && mDecodedImageRaw.notNull() && !mDecodedImageRaw->getBlockCompressionResult())
+    if (done && mDecodedRaw)
     {
         // mAllowCompression is the single source of truth passed from
         // LLViewerFetchedTexture. If true, the request is eligible and authorized
