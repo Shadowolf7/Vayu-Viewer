@@ -250,17 +250,11 @@ const LLUUID& RlvInventory::getSharedRootID() const
             const LLViewerInventoryCategory* pFolder;
             for (size_t idxFolder = 0, cntFolder = pFolders->size(); idxFolder < cntFolder; idxFolder++)
             {
-                if ((pFolder = pFolders->at(idxFolder)) != NULL)
+                if (((pFolder = pFolders->at(idxFolder)) != NULL) && (cstrSharedRoot == pFolder->getName()))
                 {
-                    const std::string& name = pFolder->getName();
-                    if (LLStringUtil::compareInsensitive(name, cstrSharedRoot) == 0 ||
-                        LLStringUtil::compareInsensitive(name, ".RLV") == 0 ||
-                        LLStringUtil::compareInsensitive(name, "RLV") == 0)
-                    {
-                        m_idRlvRoot = pFolder->getUUID();
-                        if (getDirectDescendentsFolderCount(pFolder) > 0)
-                            break;
-                    }
+                    m_idRlvRoot = pFolder->getUUID();
+                    if (getDirectDescendentsFolderCount(pFolder) > 0)
+                        break;
                 }
             }
             if ( (m_idRlvRoot.notNull()) && (!gInventory.containsObserver((RlvInventory*)this)) )
@@ -523,9 +517,7 @@ bool RlvGiveToRLVOffer::createDestinationFolder(const std::string& strPath)
     if ( (m_DestPath.size() >= 2) && (m_DestPath.size() <= RLV_PUTINV_MAXDEPTH) )
     {
         const std::string strFolder = m_DestPath.front();
-        if (LLStringUtil::compareInsensitive(strFolder, RLV_ROOT_FOLDER) == 0 ||
-            LLStringUtil::compareInsensitive(strFolder, ".RLV") == 0 ||
-            LLStringUtil::compareInsensitive(strFolder, "RLV") == 0)
+        if (RLV_ROOT_FOLDER == strFolder)
         {
             m_DestPath.pop_front();
 
