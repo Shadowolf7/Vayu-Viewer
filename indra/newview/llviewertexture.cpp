@@ -2329,6 +2329,16 @@ bool LLViewerFetchedTexture::processFetchResults(S32& desired_discard, S32 curre
                         LL_WARNS() << mID << " HTTP 403 Forbidden, retry " << (U32)mHttpForbiddenRetryCount << "/"
                                    << (U32)MAX_HTTP_FORBIDDEN_RETRIES << " scheduled in " << cooldown << "s" << LL_ENDL;
                     }
+                    mLastHttpGetStatus = LLCore::HttpStatus();
+                    if (mHasFetcher)
+                    {
+                        LLAppViewer::getTextureFetch()->deleteRequest(getID(), true);
+                        mHasFetcher = false;
+                        mIsFetching = false;
+                        mLastPacketTimer.reset();
+                        mFetchState    = 0;
+                        mFetchPriority = 0;
+                    }
                 }
                 else
                 {
