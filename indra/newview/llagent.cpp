@@ -4573,6 +4573,11 @@ void LLAgent::teleportRequest(const U64& region_handle, const LLVector3& pos_loc
 void LLAgent::teleportViaLandmark(const LLUUID& landmark_asset_id)
 {
 // [RLVa:KB] - Checked: 2010-08-22 (RLVa-1.2.1a) | Modified: RLVa-1.2.1a
+if (RlvActions::isRlvEnabled() && LLStartUp::getStartupState() < STATE_STARTED)
+{
+    return;
+}
+
     // NOTE: we'll allow teleporting home unless both @tplm=n *and* @tploc=n restricted
     if ( (rlv_handler_t::isEnabled()) &&
          ( ( (landmark_asset_id.notNull()) ? gRlvHandler.hasBehaviour(RLV_BHVR_TPLM)
