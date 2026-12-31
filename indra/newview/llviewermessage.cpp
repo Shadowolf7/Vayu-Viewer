@@ -2742,7 +2742,11 @@ void process_chat_from_simulator(LLMessageSystem *msg, void **user_data)
                 }
                 else if (!RlvActions::canShowName(RlvActions::SNC_DEFAULT, chat.mFromID))
                 {
-                    chat.mFromName = RlvStrings::getAnonym(chat.mFromName);
+                    LLAvatarName av_name;
+                    if (LLAvatarNameCache::get(chat.mFromID, &av_name))
+                        chat.mFromName = RlvStrings::getAnonym(av_name);
+                    else
+                        chat.mFromName = RlvStrings::getAnonym(chat.mFromName);
                     chat.mRlvNamesFiltered = true;
                 }
             }
