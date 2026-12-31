@@ -44,9 +44,7 @@ const S32 RLVa_VERSION_PATCH = 0;
 const S32 RLVa_IMPL_ID = 13;
 
 // Uncomment before a final release
-#ifdef LL_RELEASE_FOR_DOWNLOAD
 #define RLV_RELEASE
-#endif
 
 // Defining these makes it easier if we ever need to change our tag
 #define RLV_WARNS       LL_WARNS("RLV")
