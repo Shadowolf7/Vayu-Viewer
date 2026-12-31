@@ -780,7 +780,7 @@ void LLAvatarActions::ejectAvatar(const LLUUID& id, bool ban_enabled)
     bool has_name = LLAvatarNameCache::get(id, &av_name);
     if (has_name)
     {
-        args["AVATAR_NAME"] = av_name.getUserName();
+        args["AVATAR_NAME"] = gRlvHandler.hasBehaviour(RLV_BHVR_SHOWNAMES) ? RlvStrings::getAnonym(av_name) : av_name.getUserName();
     }
 
     if (ban_enabled)
@@ -847,6 +847,10 @@ void LLAvatarActions::share(const LLUUID& id)
     if ( (RlvActions::isRlvEnabled()) && (!RlvActions::canGiveInventory(id)) )
     {
         RlvUtil::notifyBlocked(RlvStringKeys::Blocked::Share, LLSD().with("RECIPIENT", id));
+        return;
+    }
+    if (gRlvHandler.hasBehaviour(RLV_BHVR_SHOWINV))
+    {
         return;
     }
 // [/RLVa:KB]
@@ -1418,6 +1422,15 @@ void LLAvatarActions::toggleMuteVoice(const LLUUID& id)
 // static
 bool LLAvatarActions::canOfferTeleport(const LLUUID& id)
 {
+    // [RLVa:KB]
+    if (gRlvHandler.hasBehaviour(RLV_BHVR_SHOWLOC))
+    {
+        const LLRelationship* pBuddyInfo = LLAvatarTracker::instance().getBuddyInfo(id);
+        return gRlvHandler.isException(RLV_BHVR_TPLURE, id, ERlvExceptionCheck::Permissive) ||
+               (pBuddyInfo && pBuddyInfo->isOnline() && pBuddyInfo->isRightGrantedTo(LLRelationship::GRANT_MAP_LOCATION));
+    }
+    // [/RLVa:KB]
+
     // First use LLAvatarTracker::isBuddy()
     // If LLAvatarTracker::instance().isBuddyOnline function only is used
     // then for avatars that are online and not a friend it will return false.

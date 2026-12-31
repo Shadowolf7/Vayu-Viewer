@@ -1191,7 +1191,7 @@ void LLPanelPlaces::changedParcelSelection()
 
 void LLPanelPlaces::createTabs()
 {
-    if (!(gInventory.isInventoryUsable() && LLTeleportHistory::getInstance() && !mTabsCreated))
+    if (!(gInventory.isInventoryUsable() && !mTabsCreated))
         return;
 
     LLFavoritesPanel* favorites_panel = new LLFavoritesPanel();
@@ -1322,7 +1322,7 @@ void LLPanelPlaces::updateVerbs()
 
     if (is_place_info_visible)
     {
-        mShowOnMapBtn->setEnabled(have_3d_pos);
+        mShowOnMapBtn->setEnabled(have_3d_pos && !gRlvHandler.hasBehaviour(RLV_BHVR_SHOWWORLDMAP));
 
         if (is_agent_place_info_visible)
         {
