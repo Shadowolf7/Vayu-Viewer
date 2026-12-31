@@ -926,7 +926,10 @@ bool LLNetMap::handleToolTip(S32 x, S32 y, MASK mask)
 
                 const LLUUID      parcel_owner          = hover_parcel->getOwnerID();
                 std::string       parcel_owner_name_url =
-                    LLSLURL("agent", parcel_owner, RlvActions::canShowName(RlvActions::SNC_DEFAULT, parcel_owner) ? "inspect" : "rlvanonym")
+                    LLSLURL("agent", parcel_owner,
+                            (!hover_parcel->getIsGroupOwned() && !RlvActions::canShowName(RlvActions::SNC_DEFAULT, parcel_owner))
+                                ? "rlvanonym"
+                                : "inspect")
                         .getSLURLString();
                 static LLUrlMatch parcel_owner_name_url_match;
                 LLUrlRegistry::getInstance()->findUrl(parcel_owner_name_url, parcel_owner_name_url_match);
@@ -1355,7 +1358,6 @@ bool LLNetMap::handleRightMouseDown(S32 x, S32 y, MASK mask)
         menu->updateParent(LLMenuGL::sMenuContainer);
         menu->setItemEnabled("Stop Tracking", LLTracker::isTracking(0));
         // [RLVa:KB]
-        menu->setItemEnabled("About Land", RlvActions::canShowLocation());
         menu->setItemEnabled("World Map", !RlvActions::hasBehaviour(RLV_BHVR_SHOWWORLDMAP));
         // [/RLVa:KB]
         LLMenuGL::showPopup(this, menu, x, y);

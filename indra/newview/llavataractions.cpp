@@ -83,6 +83,7 @@
 // [RLVa:KB] - Checked: 2011-04-11 (RLVa-1.3.0)
 #include "rlvactions.h"
 #include "rlvcommon.h"
+#include "rlvhandler.h"
 // [/RLVa:KB]
 
 #if 0
@@ -558,6 +559,11 @@ void LLAvatarActions::showClassified(const LLUUID& avatar_id, const LLUUID& clas
 // static
 void LLAvatarActions::createClassified()
 {
+    if (RlvActions::hasBehaviour(RLV_BHVR_SHOWLOC))
+    {
+        return;
+    }
+
     if (gSkinSettings.getBOOL("LegacyProfile"))
     {
         const ALFloaterProfileLegacy* profile = LLFloaterReg::showTypedInstance<ALFloaterProfileLegacy>(
@@ -780,7 +786,7 @@ void LLAvatarActions::ejectAvatar(const LLUUID& id, bool ban_enabled)
     bool has_name = LLAvatarNameCache::get(id, &av_name);
     if (has_name)
     {
-        args["AVATAR_NAME"] = gRlvHandler.hasBehaviour(RLV_BHVR_SHOWNAMES) ? RlvStrings::getAnonym(av_name) : av_name.getUserName();
+        args["AVATAR_NAME"] = av_name.getUserName();
     }
 
     if (ban_enabled)
@@ -849,7 +855,7 @@ void LLAvatarActions::share(const LLUUID& id)
         RlvUtil::notifyBlocked(RlvStringKeys::Blocked::Share, LLSD().with("RECIPIENT", id));
         return;
     }
-    if (gRlvHandler.hasBehaviour(RLV_BHVR_SHOWINV))
+    if (RlvActions::hasBehaviour(RLV_BHVR_SHOWINV))
     {
         return;
     }
@@ -1423,11 +1429,14 @@ void LLAvatarActions::toggleMuteVoice(const LLUUID& id)
 bool LLAvatarActions::canOfferTeleport(const LLUUID& id)
 {
     // [RLVa:KB]
-    if (gRlvHandler.hasBehaviour(RLV_BHVR_SHOWLOC))
+    if (RlvActions::hasBehaviour(RLV_BHVR_SHOWLOC))
     {
         const LLRelationship* pBuddyInfo = LLAvatarTracker::instance().getBuddyInfo(id);
-        return gRlvHandler.isException(RLV_BHVR_TPLURE, id, ERlvExceptionCheck::Permissive) ||
-               (pBuddyInfo && pBuddyInfo->isOnline() && pBuddyInfo->isRightGrantedTo(LLRelationship::GRANT_MAP_LOCATION));
+        if (!gRlvHandler.isException(RLV_BHVR_TPLURE, id, ERlvExceptionCheck::Permissive) &&
+            !(pBuddyInfo && pBuddyInfo->isOnline() && pBuddyInfo->isRightGrantedTo(LLRelationship::GRANT_MAP_LOCATION)))
+        {
+            return false;
+        }
     }
     // [/RLVa:KB]
 

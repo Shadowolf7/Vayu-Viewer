@@ -184,6 +184,7 @@ void RlvHandler::cleanup()
     //
     gAgent.removeListener(this);
     m_ExperienceEventConn.disconnect();
+    m_LoginCompletedConn.disconnect();
     m_TeleportFailedConn.disconnect();
     m_TeleportFinishedConn.disconnect();
     m_Retained.clear();
@@ -1172,6 +1173,9 @@ void RlvHandler::onIdleStartup(void* pParam)
 // Checked: 2010-03-09 (RLVa-1.2.0a) | Added: RLVa-1.2.0a
 void RlvHandler::onLoginComplete()
 {
+    if (!m_fEnabled)
+        return;
+
     RlvInventory::instance().fetchWornItems();
     RlvInventory::instance().fetchSharedInventory();
     RlvSettings::updateLoginLastLocation();
@@ -1539,7 +1543,8 @@ bool RlvHandler::setEnabled(bool fEnable)
 
             // Make sure we get notified when login is successful
             if (LLStartUp::getStartupState() < STATE_STARTED)
-                LLAppViewer::instance()->setOnLoginCompletedCallback(boost::bind(&RlvHandler::onLoginComplete, RlvHandler::getInstance()));
+                RlvHandler::instance().m_LoginCompletedConn = LLAppViewer::instance()->setOnLoginCompletedCallback(
+                    boost::bind(&RlvHandler::onLoginComplete, RlvHandler::getInstance()));
             else
                 RlvHandler::instance().onLoginComplete();
 

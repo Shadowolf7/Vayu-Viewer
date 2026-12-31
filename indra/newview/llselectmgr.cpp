@@ -5488,6 +5488,25 @@ void LLSelectMgr::sendDropAttachment()
         return;
     }
 
+    // [RLVa:KB]
+    if (rlv_handler_t::isEnabled())
+    {
+        if (gRlvAttachmentLocks.hasLockedAttachmentPoint(RLV_LOCK_REMOVE))
+        {
+            LLObjectSelectionHandle  hSelect = LLSelectMgr::getInstance()->getSelection();
+            RlvSelectHasLockedAttach f;
+            if ((hSelect->isAttachment()) && (hSelect->getFirstRootNode(&f, false) != NULL))
+            {
+                return;
+            }
+        }
+        if (gRlvHandler.hasBehaviour(RLV_BHVR_REZ))
+        {
+            return;
+        }
+    }
+    // [/RLVa:KB]
+
     sendListToRegions(
         "ObjectDrop",
         packAgentAndSessionID,

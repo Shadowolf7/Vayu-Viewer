@@ -39,8 +39,8 @@
 #include "llvoavatarself.h"
 #include "lllocaltextureobject.h"
 // [RLVa:KB]
+#include "rlvactions.h"
 #include "rlvcommon.h"
-#include "rlvhandler.h"
 // [/RLVa:KB]
 
 #include <fmt/format.h>
@@ -147,7 +147,8 @@ void LLFloaterAvatarTextures::refresh()
             {
                 // [RLVa:KB]
                 setTitle(mTitle + ": " +
-                         (gRlvHandler.hasBehaviour(RLV_BHVR_SHOWNAMES) ? RlvStrings::getAnonym(av_name) : av_name.getCompleteName()));
+                         (!RlvActions::canShowName(RlvActions::SNC_DEFAULT, avatarp->getID()) ? RlvStrings::getAnonym(av_name)
+                                                                                              : av_name.getCompleteName()));
                 // [/RLVa:KB]
             }
             for (U32 i=0; i < TEX_NUM_INDICES; i++)

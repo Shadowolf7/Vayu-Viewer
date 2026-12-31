@@ -285,6 +285,11 @@ void LLPanelProfileClassifieds::selectClassified(const LLUUID& classified_id, bo
 
 void LLPanelProfileClassifieds::createClassified()
 {
+    if (gRlvHandler.hasBehaviour(RLV_BHVR_SHOWLOC))
+    {
+        return;
+    }
+
     if (getIsLoaded())
     {
         mNoItemsLabel->setVisible(false);

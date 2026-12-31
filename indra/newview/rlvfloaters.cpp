@@ -714,7 +714,10 @@ void RlvFloaterStrings::onClose(bool fQuitting)
         }
 
         // Remind the user their changes require a relog to take effect
-        LLNotificationsUtil::add("RLVaChangeStrings");
+        if (!fQuitting)
+        {
+            LLNotificationsUtil::add("RLVaChangeStrings");
+        }
     }
 }
 

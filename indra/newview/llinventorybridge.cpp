@@ -2446,7 +2446,7 @@ bool LLFolderBridge::isItemMovable() const
         if (LLFolderType::lookupIsProtectedType(((LLInventoryCategory*)obj)->getPreferredType()))
             return false;
         // [RLVa:KB]
-        if (obj->getName() == RLV_ROOT_FOLDER)
+        if (obj->getName() == RLV_ROOT_FOLDER && obj->getParentUUID() == gInventory.getRootFolderID())
             return false;
         // [/RLVa:KB]
         return true;

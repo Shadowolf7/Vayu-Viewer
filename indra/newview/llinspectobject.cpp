@@ -683,7 +683,7 @@ void LLInspectObject::onClickSit()
     if (is_sitting)
     {
         // [RLVa:KB]
-        if (!rlv_handler_t::isEnabled() || RlvActions::canStand())
+        if (!RlvActions::isRlvEnabled() || RlvActions::canStand())
         {
             gAgent.standUp();
         }

@@ -176,7 +176,7 @@ LLAvatarList::LLAvatarList(const Params& p)
     mRlvBehaviorConn = gRlvHandler.setBehaviourToggleCallback(
         [this](ERlvBehaviour eBhvr, ERlvParamType eParam)
         {
-            if (eBhvr == RLV_BHVR_SHOWNAMES)
+            if (mRlvCheckShowNames && eBhvr == RLV_BHVR_SHOWNAMES)
                 updateAvatarNames();
         });
     // [/RLVa:KB]
