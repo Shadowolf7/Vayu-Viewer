@@ -27,8 +27,10 @@
 
 #include "llviewerprecompiledheaders.h"
 
+#include "llagent.h"
 #include "llagentdata.h" // for gAgentID
 #include "llfloaterimnearbychathandler.h"
+#include "vayuchatconsole.h"
 
 #include "alavatargroups.h"
 #include "alchatbar.h"
@@ -826,13 +828,33 @@ void LLFloaterIMNearbyChatHandler::processChat(const LLChat& chat_msg,
     // Send event on to LLEventStream
     sChatWatcher->post(chat);
 
-    if((  ( chat_msg.mSourceType == CHAT_SOURCE_AGENT
-            && gSavedSettings.getBOOL("UseChatBubbles") )
-        || mChannel.isDead()
-        || !mChannel.get()->getShowToasts() )
-        || nearby_chat->isMessagePanelVisible())
-        // to prevent toasts in Do Not Disturb mode
-        return;//no need in toast if chat is visible or if bubble chat is enabled
+    const bool hide_for_bubbles = chat_msg.mSourceType == CHAT_SOURCE_AGENT && gSavedSettings.getBOOL("UseChatBubbles") &&
+                                  gSavedSettings.getBOOL("VayuBubblesHideConsoleAndToasts");
+    if (hide_for_bubbles)
+    {
+        return;
+    }
+
+    if (VayuChatConsole::isEnabled())
+    {
+        if (!gAgent.isDoNotDisturb() && gChatConsole)
+        {
+            const std::string user_preferences = (chat_msg.mSourceType == CHAT_SOURCE_OBJECT)
+                                                     ? gSavedSettings.getString("NotificationObjectIMOptions")
+                                                     : gSavedSettings.getString("NotificationNearbyChatOptions");
+            if (user_preferences != "noaction" || !nearby_chat->isMessagePaneExpanded())
+            {
+                gChatConsole->addChat(chat_msg, args);
+            }
+        }
+        return;
+    }
+
+    if (mChannel.isDead() || !mChannel.get()->getShowToasts() || nearby_chat->isMessagePanelVisible())
+    {
+        // to prevent toasts in Do Not Disturb mode or when chat is visible
+        return;
+    }
 
     // arrange a channel on a screen
     if(!mChannel.get()->getVisible())

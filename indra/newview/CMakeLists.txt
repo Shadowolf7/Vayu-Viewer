@@ -1016,6 +1016,8 @@ if(AL_BUILD_VIEWER)
     rlvinventory.cpp
     rlvlocks.cpp
     rlvui.cpp
+    vayuchatconsole.cpp
+    vayuchatconsolemodel.cpp
     vayumouselookstabilizer.cpp
   )
 
@@ -1921,6 +1923,8 @@ if(AL_BUILD_VIEWER)
     rlvmodifiers.h
     rlvui.h
     roles_constants.h
+    vayuchatconsole.h
+    vayuchatconsolemodel.h
     vayumouselookstabilizer.h
   )
 
@@ -2686,6 +2690,7 @@ if(AL_BUILD_TESTS)
       tests/llvocache_test.cpp
       tests/lutcube_test.cpp
       tests/noise_test.cpp
+      tests/vayuchatconsole_test.cpp
       tests/vayumouselookstabilizer_test.cpp
     UNIT
       alagentlocationformat.cpp
@@ -2767,6 +2772,7 @@ if(AL_BUILD_TESTS)
       llviewercontrollistener.cpp
       lutcube.cpp
       noise.cpp
+      vayuchatconsolemodel.cpp
       vayumouselookstabilizer.cpp
     LIBRARIES llui alscript ll::slua llxml ${test_libs}
     SUPPORT

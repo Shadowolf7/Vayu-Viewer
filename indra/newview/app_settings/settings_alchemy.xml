@@ -2146,6 +2146,215 @@
             <key>Value</key>
             <integer>1</integer>
         </map>
+        <key>VayuUseNearbyChatConsole</key>
+        <map>
+            <key>Comment</key>
+            <string>Use the on-screen chat console for nearby chat popups instead of floating toasts</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuShowOnscreenConsole</key>
+        <map>
+            <key>Comment</key>
+            <string>Show or hide the on-screen chat console overlay</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuLogImToChatConsole</key>
+        <map>
+            <key>Comment</key>
+            <string>Route incoming 1-on-1 and conference IMs to the chat console and suppress right-side IM toasts</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>0</integer>
+        </map>
+        <key>VayuLogGroupImToChatConsole</key>
+        <map>
+            <key>Comment</key>
+            <string>Route incoming group chat messages to the chat console and suppress right-side group IM toasts</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>0</integer>
+        </map>
+        <key>VayuChatConsoleGroupNameLength</key>
+        <map>
+            <key>Comment</key>
+            <string>Maximum characters of group name prefix in chat console (-1 = full name, 0 = disabled, 1-63 = truncated)</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>S32</string>
+            <key>Value</key>
+            <integer>-1</integer>
+        </map>
+        <key>VayuBubblesHideConsoleAndToasts</key>
+        <map>
+            <key>Comment</key>
+            <string>Hide nearby avatar chat from the chat console and toasts when Bubble Chat is enabled</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsoleSuppressOpenSessions</key>
+        <map>
+            <key>Comment</key>
+            <string>Hide console messages for Nearby Chat or IM/group sessions that are currently visible in Conversations</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsoleClassicDrawMode</key>
+        <map>
+            <key>Comment</key>
+            <string>Render one unified backdrop behind all console lines sized to the widest line instead of per-message rounded bars</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsoleFontFamily</key>
+        <map>
+            <key>Comment</key>
+            <string>Chat console font family (-1 = follow ChatFontSize, 0 = Sans Serif, 1 = Monospace)</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>S32</string>
+            <key>Value</key>
+            <integer>0</integer>
+        </map>
+        <key>VayuChatConsoleFontSizePt</key>
+        <map>
+            <key>Comment</key>
+            <string>Chat console font size in points (8.0 to 24.0) when not following ChatFontSize</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>F32</string>
+            <key>Value</key>
+            <real>12.0</real>
+        </map>
+        <key>VayuChatConsolePersistTime</key>
+        <map>
+            <key>Comment</key>
+            <string>Seconds a chat console message remains visible before fading completely out</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>F32</string>
+            <key>Value</key>
+            <real>20.0</real>
+        </map>
+        <key>VayuChatConsoleFadeDuration</key>
+        <map>
+            <key>Comment</key>
+            <string>Duration in seconds of the chat console fade-out animation</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>F32</string>
+            <key>Value</key>
+            <real>2.0</real>
+        </map>
+        <key>VayuChatConsoleShowAvatars</key>
+        <map>
+            <key>Comment</key>
+            <string>Show profile photos and sender icons next to chat console entries</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsoleShowTimestamps</key>
+        <map>
+            <key>Comment</key>
+            <string>Show message timestamps in the chat console</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>0</integer>
+        </map>
+        <key>VayuChatConsoleSpeakerNameColors</key>
+        <map>
+            <key>Comment</key>
+            <string>Use per-speaker and avatar-group name colors in the chat console instead of a single chat color</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsoleChatAlerts</key>
+        <map>
+            <key>Comment</key>
+            <string>Highlight Chat Alert keywords inside the chat console</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsoleParseLinks</key>
+        <map>
+            <key>Comment</key>
+            <string>Parse and style clickable SLURLs, mentions, and web links in the chat console</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsoleInteractionMode</key>
+        <map>
+            <key>Comment</key>
+            <string>Chat console mouse behavior (0 = Full click-through, 1 = Smart click-through on links and profile photos, 2 = Interactive)</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>S32</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
+        <key>VayuChatConsolePauseFadeOnHover</key>
+        <map>
+            <key>Comment</key>
+            <string>Pause chat console fade-out while hovering over visible console messages</string>
+            <key>Persist</key>
+            <integer>1</integer>
+            <key>Type</key>
+            <string>Boolean</string>
+            <key>Value</key>
+            <integer>1</integer>
+        </map>
         <key>AlchemyMouselookIFF</key>
         <map>
             <key>Comment</key>

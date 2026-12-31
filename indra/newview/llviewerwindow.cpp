@@ -95,6 +95,8 @@
 #include "llbox.h"
 #include "llchicletbar.h"
 #include "llconsole.h"
+#include "vayuchatconsole.h"
+#include "vayuchatconsolemodel.h"
 #include "llviewercontrol.h"
 #include "llcylinder.h"
 #include "lldebugview.h"
@@ -1096,6 +1098,7 @@ LLViewerWindow::Params::Params()
 
 void LLViewerWindow::handlePieMenu(S32 x, S32 y, MASK mask)
 {
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if (CAMERA_MODE_CUSTOMIZE_AVATAR != gAgentCamera.getCameraMode() && LLToolMgr::getInstance()->getCurrentTool() != LLToolPie::getInstance() && gAgent.isInitialized())
     {
         // If the current tool didn't process the click, we should show
@@ -2516,6 +2519,15 @@ void LLViewerWindow::initBase()
     initialize_edit_menu();
 
     LLFontGL::loadCommonFonts();
+
+    // Chat console sits behind main_view so floaters always render in front of it.
+    llassert(!gChatConsole);
+    VayuChatConsole::Params vcp;
+    vcp.name("vayu_chat_console");
+    vcp.rect(getChatConsoleRect());
+    vcp.follows.flags(FOLLOWS_LEFT | FOLLOWS_RIGHT | FOLLOWS_BOTTOM);
+    gChatConsole = LLUICtrlFactory::create<VayuChatConsole>(vcp);
+    getRootView()->addChild(gChatConsole);
 
     // Create the floater view at the start so that other views can add children to it.
     // (But wait to add it as a child of the root view so that it will be in front of the
@@ -4290,10 +4302,8 @@ void LLViewerWindow::updateUI()
                     }
                     // only report xui names for LLUICtrls,
                     // and blacklist the various containers we don't care about
-                    else if (viewp->as<LLUICtrl>()
-                            && viewp != gMenuHolder
-                            && viewp != gFloaterView
-                            && viewp != gConsole)
+                    else if (viewp->as<LLUICtrl>() && viewp != gMenuHolder && viewp != gFloaterView && viewp != gConsole &&
+                             viewp != gChatConsole)
                     {
                         if (viewp->as<LLFloater>())
                         {
@@ -4385,17 +4395,19 @@ void LLViewerWindow::updateLayout()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
     LLTool* tool = LLToolMgr::getInstance()->getCurrentTool();
-    if (gFloaterTools != NULL
-        && tool != NULL
-        && tool != gToolNull
+    if (gFloaterTools != NULL && tool != NULL &&
+        tool != gToolNull
+        // ast-grep-ignore: no-singleton-getinstance-guard
         && tool != LLToolCompInspect::getInstance()
-        && tool != LLToolDragAndDrop::getInstance()
-        && !gSavedSettings.getBOOL("FreezeTime"))
+        // ast-grep-ignore: no-singleton-getinstance-guard
+        && tool != LLToolDragAndDrop::getInstance() && !gSavedSettings.getBOOL("FreezeTime"))
     {
         // Suppress the toolbox view if our source tool was the pie tool,
         // and we've overridden to something else.
         bool suppress_toolbox =
+            // ast-grep-ignore: no-singleton-getinstance-guard
             (LLToolMgr::getInstance()->getBaseTool() == LLToolPie::getInstance()) &&
+            // ast-grep-ignore: no-singleton-getinstance-guard
             (LLToolMgr::getInstance()->getCurrentTool() != LLToolPie::getInstance());
 
         LLMouseHandler *captor = gFocusMgr.getMouseCapture();
@@ -4403,11 +4415,13 @@ void LLViewerWindow::updateLayout()
         // with visibility.
 
         if (gFloaterTools->isMinimized()
-            ||  (tool != LLToolPie::getInstance()                       // not default tool
-                && tool != LLToolCompGun::getInstance()                 // not coming out of mouselook
-                && !suppress_toolbox                                    // not override in third person
-                && LLToolMgr::getInstance()->getCurrentToolset()->isShowFloaterTools()
-                && (!captor || gFocusMgr.getMouseCaptureView() != NULL)))                     // not dragging
+            // ast-grep-ignore: no-singleton-getinstance-guard
+            || (tool != LLToolPie::getInstance()        // not default tool
+                                                        // ast-grep-ignore: no-singleton-getinstance-guard
+                && tool != LLToolCompGun::getInstance() // not coming out of mouselook
+                && !suppress_toolbox                    // not override in third person
+                && LLToolMgr::getInstance()->getCurrentToolset()->isShowFloaterTools() &&
+                (!captor || gFocusMgr.getMouseCaptureView() != NULL))) // not dragging
         {
             // Force floater tools to be visible (unless minimized)
             if (!gFloaterTools->getVisible())
@@ -4426,13 +4440,8 @@ void LLViewerWindow::updateLayout()
         //gMenuBarView->setItemVisible("BuildTools", gFloaterTools->getVisible());
     }
 
-    // Always update console
-    if(gConsole)
-    {
-        LLRect console_rect = getChatConsoleRect();
-        gConsole->reshape(console_rect.getWidth(), console_rect.getHeight());
-        gConsole->setRect(console_rect);
-    }
+    // Always update consoles
+    updateChatConsoleRect();
 }
 
 void LLViewerWindow::updateMouseDelta()
@@ -4688,8 +4697,10 @@ void LLViewerWindow::renderSelections( bool for_gl_pick, bool pick_parcel_walls,
     // if we have something selected those toosl should override
     if (!for_hud && selection->isEmpty())
     {
+        // ast-grep-ignore: no-singleton-getinstance-guard
         if (LLToolMgr::getInstance()->getCurrentTool() == FSToolCompPose::getInstance())
             FSToolCompPose::getInstance()->render();
+        // ast-grep-ignore: no-singleton-getinstance-guard
         if (LLToolMgr::getInstance()->getCurrentTool() == FSToolCompPoseTranslate::getInstance())
             FSToolCompPoseTranslate::getInstance()->render();
     }
@@ -4813,16 +4824,19 @@ void LLViewerWindow::renderSelections( bool for_gl_pick, bool pick_parcel_walls,
 
                     bool draw_handles = true;
 
+                    // ast-grep-ignore: no-singleton-getinstance-guard
                     if (tool == LLToolCompTranslate::getInstance() && !all_selected_objects_move && !LLSelectMgr::getInstance()->isMovableAvatarSelected())
                     {
                         draw_handles = false;
                     }
 
+                    // ast-grep-ignore: no-singleton-getinstance-guard
                     if (tool == LLToolCompRotate::getInstance() && !all_selected_objects_move && !LLSelectMgr::getInstance()->isMovableAvatarSelected())
                     {
                         draw_handles = false;
                     }
 
+                    // ast-grep-ignore: no-singleton-getinstance-guard
                     if ( !all_selected_objects_modify && tool == LLToolCompScale::getInstance() )
                     {
                         draw_handles = false;
@@ -5130,9 +5144,10 @@ LLViewerObject* LLViewerWindow::cursorIntersect(S32 mouse_x, S32 mouse_y, F32 de
             //   - the camera tool is active
             //   - the pie tool is active *and* we picked our own avie (allows "mouse steering" and the self pie menu)
             LLTool* pCurTool = LLToolMgr::getInstance()->getCurrentTool();
-            if ( (LLToolDragAndDrop::getInstance() != pCurTool) &&
-                 (!LLToolCamera::getInstance()->hasMouseCapture()) &&
-                 ((LLToolPie::getInstance() != pCurTool) || (gAgent.getID() != found->getID())) )
+            // ast-grep-ignore: no-singleton-getinstance-guard
+            if ((LLToolDragAndDrop::getInstance() != pCurTool) && (!LLToolCamera::getInstance()->hasMouseCapture()) &&
+                // ast-grep-ignore: no-singleton-getinstance-guard
+                ((LLToolPie::getInstance() != pCurTool) || (gAgent.getID() != found->getID())))
             {
                 found = NULL;
             }
@@ -6954,40 +6969,73 @@ S32 LLViewerWindow::getChatConsoleBottomPad()
 {
     S32 offset = 0;
 
-    if(gToolBarView)
+    if (gToolBarView)
+    {
         offset += gToolBarView->getBottomToolbar()->getRect().getHeight();
+    }
+
+    if (ALChatBar* chat_bar = LLFloaterReg::findTypedInstance<ALChatBar>("chatbar"))
+    {
+        if (chat_bar->isShown() && !chat_bar->isMinimized())
+        {
+            const S32 half_height = getWindowHeightScaled() / 2;
+            if (chat_bar->getRect().mBottom < half_height)
+            {
+                offset = llmax(offset, chat_bar->getRect().mTop + 4);
+            }
+        }
+    }
+    else if (gSavedSettings.getBOOL("AlchemyNearbyChatInput"))
+    {
+        offset = llmax(offset, gSavedSettings.getS32("NearbyToastOffset"));
+    }
 
     return offset;
 }
 
 LLRect LLViewerWindow::getChatConsoleRect()
 {
-    LLRect full_window(0, getWindowHeightScaled(), getWindowWidthScaled(), 0);
-    LLRect console_rect = full_window;
+    static LLCachedControl<bool> sChatFullWidth(gSavedSettings, "ChatFullWidth", true);
+    static LLCachedControl<S32>  sNearbyToastWidth(gSavedSettings, "NearbyToastWidth", 0);
 
-    const S32 CONSOLE_PADDING_TOP = 24;
-    const S32 CONSOLE_PADDING_LEFT = 24;
-    const S32 CONSOLE_PADDING_RIGHT = 10;
+    VayuChatConsoleModel::RectInputs inputs;
+    inputs.mWindowWidth      = getWindowWidthScaled();
+    inputs.mWindowHeight     = getWindowHeightScaled();
+    inputs.mBottomPad        = getChatConsoleBottomPad();
+    inputs.mChatFullWidth    = sChatFullWidth;
+    inputs.mNearbyToastWidth = sNearbyToastWidth;
 
-    console_rect.mTop    -= CONSOLE_PADDING_TOP;
-    console_rect.mBottom += getChatConsoleBottomPad();
-
-    console_rect.mLeft   += CONSOLE_PADDING_LEFT;
-
-    static const bool CHAT_FULL_WIDTH = gSavedSettings.getBOOL("ChatFullWidth");
-
-    if (CHAT_FULL_WIDTH)
+    if (gToolBarView)
     {
-        console_rect.mRight -= CONSOLE_PADDING_RIGHT;
-    }
-    else
-    {
-        // Make console rect somewhat narrow so having inventory open is
-        // less of a problem.
-        console_rect.mRight  = console_rect.mLeft + 2 * getWindowWidthScaled() / 3;
+        LLToolBar* toolbar_left = gToolBarView->getToolbar(LLToolBarEnums::TOOLBAR_LEFT);
+        if (toolbar_left && toolbar_left->hasButtons())
+        {
+            inputs.mLeftToolbarWidth = toolbar_left->getRect().getWidth();
+        }
+
+        LLToolBar* toolbar_right = gToolBarView->getToolbar(LLToolBarEnums::TOOLBAR_RIGHT);
+        if (toolbar_right && toolbar_right->hasButtons())
+        {
+            inputs.mRightToolbarWidth = toolbar_right->getRect().getWidth();
+        }
     }
 
-    return console_rect;
+    return VayuChatConsoleModel::computeConsoleRect(inputs);
+}
+
+void LLViewerWindow::updateChatConsoleRect()
+{
+    const LLRect console_rect = getChatConsoleRect();
+    if (gChatConsole)
+    {
+        gChatConsole->reshape(console_rect.getWidth(), console_rect.getHeight());
+        gChatConsole->setRect(console_rect);
+    }
+    if (gConsole)
+    {
+        gConsole->reshape(console_rect.getWidth(), console_rect.getHeight());
+        gConsole->setRect(console_rect);
+    }
 }
 
 void LLViewerWindow::reshapeStatusBarContainer()

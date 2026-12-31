@@ -76,6 +76,7 @@
 #include "llviewerregion.h"
 #include "llcorehttputil.h"
 #include "llurlregistry.h"
+#include "vayuchatconsole.h"
 
 #include <array>
 // [RLVa:KB] - Checked: 2013-05-10 (RLVa-1.4.9)
@@ -393,13 +394,29 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
         }
     }
 
-    // 4. Toast
-    if ((("toast" == user_preferences) &&
-        (ON_TOP_AND_ITEM_IS_SELECTED != conversations_floater_status) &&
-        (!session_floater->isTornOff()
-         || session_floater->isMinimized()
-         || !LLFloater::isVisible(session_floater)))
-         || !session_floater->isMessagePaneExpanded())
+    // 4. Console / Toast
+    const bool route_to_console = session && session_id.notNull() && participant_id.notNull() && !is_dnd_msg && !gAgent.isDoNotDisturb() &&
+                                  VayuChatConsole::shouldRouteIM(session);
+    if (route_to_console)
+    {
+        const std::string message_text = msg["message"].asString();
+        const std::string time_str     = msg["time"].asString();
+        const bool        is_group     = session->isGroupSessionType();
+        const std::string group_name   = session->mName;
+        LLAvatarNameCache::get(
+            participant_id,
+            [session_id, message_text, time_str, is_group, group_name](const LLUUID& agent_id, const LLAvatarName& av_name)
+            {
+                if (gChatConsole)
+                {
+                    gChatConsole->addInstantMessage(session_id, agent_id, av_name.getDisplayName(), message_text, time_str, is_group,
+                                                    group_name);
+                }
+            });
+    }
+    else if ((("toast" == user_preferences) && (ON_TOP_AND_ITEM_IS_SELECTED != conversations_floater_status) &&
+              (!session_floater->isTornOff() || session_floater->isMinimized() || !LLFloater::isVisible(session_floater))) ||
+             !session_floater->isMessagePaneExpanded())
 
     {
         //Show IM toasts (upper right toasts)
@@ -2122,6 +2139,7 @@ void LLIMModel::sendMessage(const std::string& utf8_text,
     }
 
     // If there is a mute list and this is not a group chat...
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if ( LLMuteList::getInstance() && !is_group_chat)
     {
         // ... the target should not be in our mute list for some message types.

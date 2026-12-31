@@ -293,6 +293,7 @@ public:
     LLWindow*       getWindow()         const   { return mWindow; }
     void*           getPlatformWindow() const;
     void            focusClient()       const;
+    void            updateChatConsoleRect(); // Recompute and apply console geometry.
 
     LLCoordGL       getLastMouse()      const   { return mLastMousePoint; }
     S32             getLastMouseX()     const   { return mLastMousePoint.mX; }

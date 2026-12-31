@@ -592,6 +592,15 @@
              function="Communicate.NearbyChat"/>
         </menu_item_check>
         <menu_item_check
+         label="Show On-Screen Chat Console"
+         name="Show On-Screen Chat Console">
+            <menu_item_check.on_check
+             control="VayuShowOnscreenConsole" />
+            <menu_item_check.on_click
+             function="ToggleControl"
+             parameter="VayuShowOnscreenConsole" />
+        </menu_item_check>
+        <menu_item_check
          label="Speak"
          name="Speak">
             <menu_item_check.on_check

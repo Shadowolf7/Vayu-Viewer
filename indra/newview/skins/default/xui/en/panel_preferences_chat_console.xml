@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<panel
+    border="false"
+    height="408"
+    label="Console"
+    layout="topleft"
+    left="102"
+    name="preferences_chat_console"
+    top="1"
+    width="517">
+
+    <check_box
+        control_name="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Use on-screen chat console instead of floating nearby chat toasts"
+        layout="topleft"
+        left="13"
+        name="use_nearby_chat_console"
+        tool_tip="Displays nearby chat in a classic Firestorm-style scrolling console overlay with modern links and profile photos"
+        top="8"
+        width="480" />
+
+    <check_box
+        control_name="VayuShowOnscreenConsole"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Show on-screen chat console"
+        layout="topleft"
+        left="28"
+        name="show_onscreen_console"
+        tool_tip="Shows or hides the on-screen chat console overlay (also available in the Communicate menu)"
+        top_pad="3"
+        width="465" />
+
+    <check_box
+        control_name="VayuLogImToChatConsole"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Show 1-on-1 &amp; conference IMs in chat console (suppresses IM toasts)"
+        layout="topleft"
+        left="28"
+        name="log_im_to_console"
+        tool_tip="Routes incoming direct and conference messages into the chat console and suppresses right-side IM toasts"
+        top_pad="2"
+        width="465" />
+
+    <check_box
+        control_name="VayuLogGroupImToChatConsole"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Show group chat in chat console (suppresses group toasts)"
+        layout="topleft"
+        left="28"
+        name="log_group_im_to_console"
+        tool_tip="Routes incoming group chat messages into the chat console and suppresses right-side group IM toasts"
+        top_pad="2"
+        width="465" />
+
+    <text
+        follows="left|top"
+        height="15"
+        layout="topleft"
+        left="44"
+        name="group_name_length_label"
+        tool_tip="Caps the [Group Name] tag before group messages (e.g. [Vayu Builders] Alice: hi). Set -1 for full name, 0 to show IM: instead, or 1-63 characters."
+        top_pad="5"
+        width="265">
+        Max group tag length (-1 full, 0 hide):
+    </text>
+    <spinner
+        control_name="VayuChatConsoleGroupNameLength"
+        decimal_digits="0"
+        enabled_control="VayuLogGroupImToChatConsole"
+        follows="left|top"
+        height="20"
+        increment="1"
+        initial_value="-1"
+        layout="topleft"
+        left_pad="6"
+        max_val="63"
+        min_val="-1"
+        name="group_name_length"
+        tool_tip="Caps the [Group Name] tag before group messages (e.g. [Vayu Builders] Alice: hi). Set -1 for full name, 0 to show IM: instead, or 1-63 characters."
+        top_delta="-4"
+        width="60" />
+
+    <check_box
+        control_name="VayuBubblesHideConsoleAndToasts"
+        follows="left|top"
+        height="16"
+        label="Hide nearby avatar chat in console and toasts when Bubble Chat is on"
+        layout="topleft"
+        left="13"
+        name="bubbles_hide_console_and_toasts"
+        tool_tip="Prevents duplicate nearby avatar chat in the console or toasts while Bubble Chat is active"
+        top_pad="4"
+        width="480" />
+
+    <check_box
+        control_name="VayuChatConsoleSuppressOpenSessions"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Hide console lines for sessions currently visible in Conversations"
+        layout="topleft"
+        left="13"
+        name="suppress_open_sessions"
+        tool_tip="Hides console messages for Nearby Chat or IM/group sessions that are open and visible"
+        top_pad="2"
+        width="480" />
+
+    <view_border
+        bevel_style="none"
+        follows="left|top"
+        height="0"
+        layout="topleft"
+        left="13"
+        name="console_divider_1"
+        top_pad="8"
+        width="486" />
+
+    <check_box
+        control_name="VayuChatConsoleClassicDrawMode"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Classic single-block background (legacy Firestorm draw mode)"
+        layout="topleft"
+        left="13"
+        name="classic_draw_mode"
+        tool_tip="Draws one unified backdrop behind all console lines sized to the widest line instead of per-message bars"
+        top_pad="7"
+        width="480" />
+
+    <check_box
+        control_name="ChatFullWidth"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Use full available width for chat console"
+        layout="topleft"
+        left="13"
+        name="chat_full_width"
+        tool_tip="Uses the full viewport width between side toolbars; uncheck to use narrow width"
+        top_pad="2"
+        width="480" />
+
+    <text
+        follows="left|top"
+        height="15"
+        layout="topleft"
+        left="13"
+        name="console_font_size_label"
+        top_pad="7"
+        width="90">
+        Console font:
+    </text>
+    <combo_box
+        control_name="VayuChatConsoleFontFamily"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="22"
+        layout="topleft"
+        left_pad="6"
+        name="console_font_family"
+        top_delta="-4"
+        width="145">
+        <item label="Sans Serif" name="sans_serif" value="0" />
+        <item label="Monospace" name="monospace" value="1" />
+        <item label="Follow Chat Font" name="follow" value="-1" />
+    </combo_box>
+    <spinner
+        control_name="VayuChatConsoleFontSizePt"
+        decimal_digits="1"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="20"
+        increment="0.5"
+        initial_value="12.0"
+        label="Size (pt):"
+        label_width="62"
+        layout="topleft"
+        left_pad="12"
+        max_val="24"
+        min_val="8"
+        name="console_font_size_pt"
+        tool_tip="Point size for the chat console (ignored when Console font is set to Follow Chat Font)"
+        top_delta="1"
+        width="132" />
+
+    <spinner
+        control_name="VayuChatConsolePersistTime"
+        decimal_digits="0"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="20"
+        increment="1"
+        initial_value="20"
+        label="Fade after (sec):"
+        label_width="115"
+        layout="topleft"
+        left="13"
+        max_val="120"
+        min_val="2"
+        name="console_persist_time"
+        top_pad="6"
+        width="180" />
+
+    <spinner
+        control_name="VayuChatConsoleFadeDuration"
+        decimal_digits="1"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="20"
+        increment="0.5"
+        initial_value="2.0"
+        label="Fade duration (sec):"
+        label_width="125"
+        layout="topleft"
+        left="220"
+        max_val="10"
+        min_val="0"
+        name="console_fade_duration"
+        top_delta="0"
+        width="190" />
+
+    <spinner
+        control_name="ConsoleMaxLines"
+        decimal_digits="0"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="20"
+        increment="1"
+        initial_value="40"
+        label="Max visible lines:"
+        label_width="115"
+        layout="topleft"
+        left="13"
+        max_val="100"
+        min_val="1"
+        name="console_max_lines"
+        top_pad="4"
+        width="180" />
+
+    <slider
+        control_name="ConsoleBackgroundOpacity"
+        decimal_digits="2"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="18"
+        increment="0.05"
+        initial_value="0.7"
+        label="Backdrop opacity:"
+        label_width="110"
+        layout="topleft"
+        left="220"
+        max_val="1.0"
+        min_val="0.0"
+        name="console_bg_opacity"
+        top_delta="1"
+        width="275" />
+
+    <check_box
+        control_name="VayuChatConsoleShowAvatars"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Show profile photos"
+        layout="topleft"
+        left="13"
+        name="console_show_avatars"
+        top_pad="8"
+        width="220" />
+
+    <check_box
+        control_name="VayuChatConsoleShowTimestamps"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Show timestamps"
+        layout="topleft"
+        left="245"
+        name="console_show_timestamps"
+        top_delta="0"
+        width="220" />
+
+    <check_box
+        control_name="VayuChatConsoleSpeakerNameColors"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Per-speaker name colors"
+        layout="topleft"
+        left="13"
+        name="console_speaker_colors"
+        top_pad="2"
+        width="220" />
+
+    <check_box
+        control_name="VayuChatConsoleChatAlerts"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Highlight chat alert keywords"
+        layout="topleft"
+        left="245"
+        name="console_chat_alerts"
+        top_delta="0"
+        width="245" />
+
+    <view_border
+        bevel_style="none"
+        follows="left|top"
+        height="0"
+        layout="topleft"
+        left="13"
+        name="console_divider_2"
+        top_pad="8"
+        width="486" />
+
+    <text
+        follows="left|top"
+        height="15"
+        layout="topleft"
+        left="13"
+        name="console_interaction_label"
+        top_pad="9"
+        width="115">
+        Mouse behavior:
+    </text>
+    <combo_box
+        control_name="VayuChatConsoleInteractionMode"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="22"
+        layout="topleft"
+        left_pad="6"
+        name="console_interaction_mode"
+        top_delta="-4"
+        width="340">
+        <item label="Full click-through (Legacy)" name="full_click_through" value="0" />
+        <item label="Smart click-through (clickable links &amp; photos)" name="smart_click_through" value="1" />
+        <item label="Interactive (click opens chat history)" name="interactive" value="2" />
+    </combo_box>
+
+    <check_box
+        control_name="VayuChatConsoleParseLinks"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Clickable SLURLs, @mentions, and web links"
+        layout="topleft"
+        left="13"
+        name="console_parse_links"
+        top_pad="5"
+        width="480" />
+
+    <check_box
+        control_name="VayuChatConsolePauseFadeOnHover"
+        enabled_control="VayuUseNearbyChatConsole"
+        follows="left|top"
+        height="16"
+        label="Pause fade-out while hovering over console"
+        layout="topleft"
+        left="13"
+        name="console_pause_hover"
+        top_pad="2"
+        width="480" />
+
+</panel>

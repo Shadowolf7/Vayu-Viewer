@@ -45,6 +45,7 @@
 #include "llagent.h"
 #include "llagentcamera.h"
 #include "llconsole.h"
+#include "vayuchatconsole.h"
 #include "llf32uictrl.h"
 #include "llfontgl.h"
 #include "lldrawpoolterrain.h"
@@ -443,6 +444,10 @@ static bool handleChatFontSizeChanged(const LLSD& newvalue)
     {
         gConsole->setFontSize(newvalue.asInteger());
     }
+    if (gChatConsole)
+    {
+        gChatConsole->applySettings();
+    }
     return true;
 }
 
@@ -483,6 +488,28 @@ static bool handleConsoleMaxLinesChanged(const LLSD& newvalue)
     if(gConsole)
     {
         gConsole->setMaxLines(newvalue.asInteger());
+    }
+    if (gChatConsole)
+    {
+        gChatConsole->applySettings();
+    }
+    return true;
+}
+
+static bool handleVayuChatConsoleSettingsChanged(const LLSD& newvalue)
+{
+    if (gChatConsole)
+    {
+        gChatConsole->applySettings();
+    }
+    return true;
+}
+
+static bool handleVayuChatConsoleRectChanged(const LLSD& newvalue)
+{
+    if (gViewerWindow)
+    {
+        gViewerWindow->updateChatConsoleRect();
     }
     return true;
 }
@@ -1079,6 +1106,27 @@ void settings_setup_listeners()
     setting_setup_signal_listener(gSavedSettings, "EmojiUseDarkPalette", handleEmojiUseDarkPaletteChanged);
     setting_setup_signal_listener(gSavedSettings, "AlchemyForceMonochromeEmoji", handleForceMonochromeEmojiChanged);
     setting_setup_signal_listener(gSavedSettings, "ConsoleMaxLines", handleConsoleMaxLinesChanged);
+    setting_setup_signal_listener(gSavedSettings, "ChatFullWidth", handleVayuChatConsoleRectChanged);
+    setting_setup_signal_listener(gSavedSettings, "NearbyToastWidth", handleVayuChatConsoleRectChanged);
+    setting_setup_signal_listener(gSavedSettings, "NearbyToastOffset", handleVayuChatConsoleRectChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuUseNearbyChatConsole", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuShowOnscreenConsole", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleSuppressOpenSessions", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleClassicDrawMode", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleFontFamily", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleFontSizePt", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsolePersistTime", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleFadeDuration", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleShowAvatars", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleShowTimestamps", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleSpeakerNameColors", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleChatAlerts", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleParseLinks", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsoleInteractionMode", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "VayuChatConsolePauseFadeOnHover", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "ConsoleBackgroundOpacity", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "ChatAlerts", handleVayuChatConsoleSettingsChanged);
+    setting_setup_signal_listener(gSavedSettings, "AlchemyIMShowSeconds", handleVayuChatConsoleSettingsChanged);
     setting_setup_signal_listener(gSavedSettings, "UploadBakedTexOld", handleUploadBakedTexOldChanged);
     setting_setup_signal_listener(gSavedSettings, "UseOcclusion", handleUseOcclusionChanged);
     setting_setup_signal_listener(gSavedSettings, "AudioLevelMaster", handleAudioVolumeChanged);
