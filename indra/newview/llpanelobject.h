@@ -78,6 +78,11 @@ public:
     void            onPasteRot();
     void            onCopyParams();
     void            onPasteParams();
+    void            onPastePosClip();
+    void            onPasteSizeClip();
+    void            onPasteRotClip();
+    void            changePrecision(S32 decimal_precision);
+    void            onCommitLOD();
     static void     onCommitParametric(LLUICtrl* ctrl, void* userdata);
 
     void            onClickPipettePos();
@@ -114,6 +119,10 @@ protected:
     void            sendSculpt();
 
     void            getVolumeParams(LLVolumeParams& volume_params);
+    void            activateMeshFields(LLViewerObject* objectp);
+    void            deactivateMeshFields();
+    void            hideMeshLODSwapFields();
+    void            setLODDistValues(LLTextBox* tb, F32 factor, F32 dmid, F32 dlow, F32 dlowest);
 
 protected:
     // Per-object options
@@ -197,6 +206,11 @@ protected:
     LLButton        *mBtnCopyPrimParams = nullptr;
     LLButton        *mBtnPastePrimParams = nullptr;
     LLButton        *mBtnPipettePrimParams = nullptr;
+    LLButton*                   mBtnPastePosClip      = nullptr;
+    LLButton*                   mBtnPasteSizeClip     = nullptr;
+    LLButton*                   mBtnPasteRotClip      = nullptr;
+    LLComboBox*                 mComboLOD             = nullptr;
+    boost::signals2::connection mFSStyleConnection;
 
     LLVector3       mCurEulerDegrees;       // to avoid sending rotation when not changed
     bool            mIsPhysical;            // to avoid sending "physical" when not changed

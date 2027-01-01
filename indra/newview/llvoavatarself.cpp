@@ -49,6 +49,8 @@
 #include "llviewercamera.h"
 #include "llviewercontrol.h"
 #include "llviewermenu.h"
+#include "piemenu.h"
+#include "pieslice.h"
 #include "llviewerobjectlist.h"
 #include "llviewerstats.h"
 #include "llviewerregion.h"
@@ -430,6 +432,66 @@ bool LLVOAvatarSelf::buildMenus()
     params.name(params.label);
     gDetachBodyPartPieMenus[8] = LLUICtrlFactory::create<LLContextMenu>(params);
 
+    // Build the circular attach and detach pie menus
+    PieMenu::Params pie_params;
+    pie_params.visible(false);
+
+    gPieAttachBodyPartMenus[0] = nullptr;
+
+    pie_params.label(LLTrans::getString("BodyPartsRightArm"));
+    pie_params.name(pie_params.label);
+    gPieAttachBodyPartMenus[1] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsHead"));
+    pie_params.name(pie_params.label);
+    gPieAttachBodyPartMenus[2] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsLeftArm"));
+    pie_params.name(pie_params.label);
+    gPieAttachBodyPartMenus[3] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    gPieAttachBodyPartMenus[4] = nullptr;
+
+    pie_params.label(LLTrans::getString("BodyPartsLeftLeg"));
+    pie_params.name(pie_params.label);
+    gPieAttachBodyPartMenus[5] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsTorso"));
+    pie_params.name(pie_params.label);
+    gPieAttachBodyPartMenus[6] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsRightLeg"));
+    pie_params.name(pie_params.label);
+    gPieAttachBodyPartMenus[7] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    gPieDetachBodyPartMenus[0] = nullptr;
+
+    pie_params.label(LLTrans::getString("BodyPartsRightArm"));
+    pie_params.name(pie_params.label);
+    gPieDetachBodyPartMenus[1] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsHead"));
+    pie_params.name(pie_params.label);
+    gPieDetachBodyPartMenus[2] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsLeftArm"));
+    pie_params.name(pie_params.label);
+    gPieDetachBodyPartMenus[3] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    gPieDetachBodyPartMenus[4] = nullptr;
+
+    pie_params.label(LLTrans::getString("BodyPartsLeftLeg"));
+    pie_params.name(pie_params.label);
+    gPieDetachBodyPartMenus[5] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsTorso"));
+    pie_params.name(pie_params.label);
+    gPieDetachBodyPartMenus[6] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
+    pie_params.label(LLTrans::getString("BodyPartsRightLeg"));
+    pie_params.name(pie_params.label);
+    gPieDetachBodyPartMenus[7] = LLUICtrlFactory::create<PieMenu>(pie_params);
+
     for (S32 i = 0; i < 9; i++)
     {
         if (gAttachBodyPartPieMenus[i])
@@ -513,6 +575,92 @@ bool LLVOAvatarSelf::buildMenus()
         }
     }
 
+    // add circular pie attach/detach menu entries
+    for (S32 i = 0; i < PIE_MAX_SLICES; i++)
+    {
+        if (i == 0)
+        {
+            // Slot 0 of gPieAttachMenu/gPieDetachMenu is reserved for Enhanced Skeleton;
+            // place Right Hand (group 0) inside the Right Arm submenu (group 1).
+            for (attachment_map_t::iterator iter = mAttachmentPoints.begin(); iter != mAttachmentPoints.end(); ++iter)
+            {
+                LLViewerJointAttachment* attachment = iter->second;
+                if (attachment && attachment->getGroup() == 0)
+                {
+                    PieSlice::Params slice_params;
+                    std::string      sub_piemenu_name = attachment->getName();
+                    slice_params.label =
+                        !LLTrans::getString(sub_piemenu_name).empty() ? LLTrans::getString(sub_piemenu_name) : sub_piemenu_name;
+                    slice_params.name                    = slice_params.label;
+                    slice_params.on_click.function_name  = "Object.AttachToAvatar";
+                    slice_params.on_click.parameter      = iter->first;
+                    slice_params.on_enable.function_name = "Object.EnableWear";
+                    slice_params.on_enable.parameter     = iter->first;
+                    gPieAttachBodyPartMenus[1]->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
+
+                    slice_params.on_click.function_name  = "Attachment.DetachFromPoint";
+                    slice_params.on_click.parameter      = iter->first;
+                    slice_params.on_enable.function_name = "Attachment.PointFilled";
+                    slice_params.on_enable.parameter     = iter->first;
+                    gPieDetachBodyPartMenus[1]->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
+                    break;
+                }
+            }
+            continue;
+        }
+
+        if (gPieAttachBodyPartMenus[i])
+        {
+            gPieAttachMenu->appendContextSubMenu(gPieAttachBodyPartMenus[i]);
+        }
+        else
+        {
+            for (attachment_map_t::iterator iter = mAttachmentPoints.begin(); iter != mAttachmentPoints.end(); ++iter)
+            {
+                LLViewerJointAttachment* attachment = iter->second;
+                if (attachment && attachment->getGroup() == i)
+                {
+                    PieSlice::Params slice_params;
+                    std::string      sub_piemenu_name = attachment->getName();
+                    slice_params.label =
+                        !LLTrans::getString(sub_piemenu_name).empty() ? LLTrans::getString(sub_piemenu_name) : sub_piemenu_name;
+                    slice_params.name                    = slice_params.label;
+                    slice_params.on_click.function_name  = "Object.AttachToAvatar";
+                    slice_params.on_click.parameter      = iter->first;
+                    slice_params.on_enable.function_name = "Object.EnableWear";
+                    slice_params.on_enable.parameter     = iter->first;
+                    gPieAttachMenu->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
+                    break;
+                }
+            }
+        }
+
+        if (gPieDetachBodyPartMenus[i])
+        {
+            gPieDetachMenu->appendContextSubMenu(gPieDetachBodyPartMenus[i]);
+        }
+        else
+        {
+            for (attachment_map_t::iterator iter = mAttachmentPoints.begin(); iter != mAttachmentPoints.end(); ++iter)
+            {
+                LLViewerJointAttachment* attachment = iter->second;
+                if (attachment && attachment->getGroup() == i)
+                {
+                    PieSlice::Params slice_params;
+                    std::string      sub_piemenu_name = attachment->getName();
+                    slice_params.label =
+                        !LLTrans::getString(sub_piemenu_name).empty() ? LLTrans::getString(sub_piemenu_name) : sub_piemenu_name;
+                    slice_params.name                    = slice_params.label;
+                    slice_params.on_click.function_name  = "Attachment.DetachFromPoint";
+                    slice_params.on_click.parameter      = iter->first;
+                    slice_params.on_enable.function_name = "Attachment.PointFilled";
+                    slice_params.on_enable.parameter     = iter->first;
+                    gPieDetachMenu->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
+                    break;
+                }
+            }
+        }
+    }
 
     // add screen attachments
     for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
@@ -523,14 +671,17 @@ bool LLVOAvatarSelf::buildMenus()
         if (attachment->getGroup() == 9)
         {
             LLMenuItemCallGL::Params item_params;
+            PieSlice::Params         slice_params;
             std::string sub_piemenu_name = attachment->getName();
             if (LLTrans::getString(sub_piemenu_name) != "")
             {
                 item_params.label = LLTrans::getString(sub_piemenu_name);
+                slice_params.label = item_params.label;
             }
             else
             {
                 item_params.label = sub_piemenu_name;
+                slice_params.label = sub_piemenu_name;
             }
             item_params.name =(item_params.label );
             item_params.on_click.function_name = "Object.AttachToAvatar";
@@ -541,6 +692,13 @@ bool LLVOAvatarSelf::buildMenus()
             LLMenuItemCallGL* item = LLUICtrlFactory::create<LLMenuItemCallGL>(item_params);
             gAttachScreenPieMenu->addChild(item);
 
+            slice_params.name                    = slice_params.label;
+            slice_params.on_click.function_name  = "Object.AttachToAvatar";
+            slice_params.on_click.parameter      = iter->first;
+            slice_params.on_enable.function_name = "Object.EnableWear";
+            slice_params.on_enable.parameter     = iter->first;
+            gPieAttachScreenMenu->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
+
             item_params.on_click.function_name = "Attachment.DetachFromPoint";
             item_params.on_click.parameter = iter->first;
             item_params.on_enable.function_name = "Attachment.PointFilled";
@@ -549,6 +707,12 @@ bool LLVOAvatarSelf::buildMenus()
             gDetachScreenPieMenu->addChild(item);
             gDetachHUDAttSelfMenu->addChild(LLUICtrlFactory::create<LLMenuItemCallGL>(item_params));
             gDetachHUDAvatarMenu->addChild(LLUICtrlFactory::create<LLMenuItemCallGL>(item_params));
+
+            slice_params.on_click.function_name  = "Attachment.DetachFromPoint";
+            slice_params.on_click.parameter      = iter->first;
+            slice_params.on_enable.function_name = "Attachment.PointFilled";
+            slice_params.on_enable.parameter     = iter->first;
+            gPieDetachScreenMenu->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
         }
     }
 
@@ -661,6 +825,24 @@ bool LLVOAvatarSelf::buildMenus()
                 item_params.on_enable.parameter = attach_index;
                 item = LLUICtrlFactory::create<LLMenuItemCallGL>(item_params);
                 gDetachBodyPartPieMenus[group]->addChild(item);
+
+                if (group < PIE_MAX_SLICES && gPieAttachBodyPartMenus[group] && gPieDetachBodyPartMenus[group])
+                {
+                    PieSlice::Params slice_params;
+                    slice_params.name                    = attachment->getName();
+                    slice_params.label                   = LLTrans::getString(attachment->getName());
+                    slice_params.on_click.function_name  = "Object.AttachToAvatar";
+                    slice_params.on_click.parameter      = attach_index;
+                    slice_params.on_enable.function_name = "Object.EnableWear";
+                    slice_params.on_enable.parameter     = attach_index;
+                    gPieAttachBodyPartMenus[group]->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
+
+                    slice_params.on_click.function_name  = "Attachment.DetachFromPoint";
+                    slice_params.on_click.parameter      = attach_index;
+                    slice_params.on_enable.function_name = "Attachment.PointFilled";
+                    slice_params.on_enable.parameter     = attach_index;
+                    gPieDetachBodyPartMenus[group]->addChild(LLUICtrlFactory::create<PieSlice>(slice_params));
+                }
             }
         }
     }
@@ -2991,6 +3173,7 @@ bool LLVOAvatarSelf::needsRenderBeam()
 
     LLTool *tool = LLToolMgr::getInstance()->getCurrentTool();
 
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool is_touching_or_grabbing = (tool == LLToolGrab::getInstance() && LLToolGrab::getInstance()->isEditing());
     LLViewerObject* objp = LLToolGrab::getInstance()->getEditingObject();
     if (objp // might need to be "!objp ||" instead of "objp &&".

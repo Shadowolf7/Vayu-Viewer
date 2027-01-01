@@ -146,6 +146,8 @@ bool    LLPanelObject::postBuild()
     mBtnPastePosition->setCommitCallback([this](LLUICtrl*, const LLSD&) { onPastePos(); });
     mBtnPipettePosition = findChild<LLButton>("pipette_position_btn");
     mBtnPipettePosition->setCommitCallback([this](LLUICtrl*, const LLSD&) { onClickPipettePos(); });
+    mBtnPastePosClip = getChild<LLButton>("paste_pos_clip_btn");
+    mBtnPastePosClip->setCommitCallback([this](LLUICtrl*, const LLSD&) { onPastePosClip(); });
 
     mCtrlPosX = getChild<LLSpinCtrl>("Pos X");
     childSetCommitCallback("Pos X",onCommitPosition,this);
@@ -162,6 +164,8 @@ bool    LLPanelObject::postBuild()
     mBtnPasteSize->setCommitCallback([this](LLUICtrl*, const LLSD&) { onPasteSize(); });
     mBtnPipetteSize = findChild<LLButton>("pipette_size_btn");
     mBtnPipetteSize->setCommitCallback([this](LLUICtrl*, const LLSD&) { onClickPipetteSize(); });
+    mBtnPasteSizeClip = getChild<LLButton>("paste_size_clip_btn");
+    mBtnPasteSizeClip->setCommitCallback([this](LLUICtrl*, const LLSD&) { onPasteSizeClip(); });
 
     mCtrlScaleX = getChild<LLSpinCtrl>("Scale X");
     childSetCommitCallback("Scale X",onCommitScale,this);
@@ -182,6 +186,8 @@ bool    LLPanelObject::postBuild()
     mBtnPasteRotation->setCommitCallback([this](LLUICtrl*, const LLSD&) { onPasteRot(); });
     mBtnPipetteRotation = findChild<LLButton>("pipette_rotation_btn");
     mBtnPipetteRotation->setCommitCallback([this](LLUICtrl*, const LLSD&) { onClickPipetteRot(); });
+    mBtnPasteRotClip = getChild<LLButton>("paste_rot_clip_btn");
+    mBtnPasteRotClip->setCommitCallback([this](LLUICtrl*, const LLSD&) { onPasteRotClip(); });
 
     mCtrlRotX = getChild<LLSpinCtrl>("Rot X");
     childSetCommitCallback("Rot X",onCommitRotation,this);
@@ -317,6 +323,14 @@ bool    LLPanelObject::postBuild()
     mCtrlSculptInvert = getChild<LLCheckBoxCtrl>("sculpt invert control");
     childSetCommitCallback("sculpt invert control", onCommitSculptType, this);
 
+    mComboLOD = getChild<LLComboBox>("comboLOD");
+    mComboLOD->setCommitCallback([this](LLUICtrl*, const LLSD&) { onCommitLOD(); });
+
+    mFSStyleConnection = gSavedSettings.getControl("FSBuildToolsStyle")
+                             ->getSignal()
+                             ->connect([this](LLControlVariable*, const LLSD&, const LLSD&) { refresh(); });
+    changePrecision(gSavedSettings.getS32("FSBuildToolDecimalPrecision"));
+
     // Start with everyone disabled
     clearCtrls();
 
@@ -343,6 +357,7 @@ LLPanelObject::LLPanelObject()
 
 LLPanelObject::~LLPanelObject()
 {
+    mFSStyleConnection.disconnect();
     // Children all cleaned up by default view destructor.
 }
 
@@ -444,10 +459,13 @@ void LLPanelObject::getState( )
         calcp->clearVar(LLCalc::Z_POS);
     }
 
+    const bool fs_style = gSavedSettings.getBOOL("FSBuildToolsStyle");
     mLabelPosition->setEnabled( enable_move );
     mBtnCopyPosition->setEnabled(enable_move);
     mBtnPastePosition->setEnabled(enable_move && mHasClipboardPos);
     mBtnPipettePosition->setEnabled(enable_move);
+    mBtnPastePosClip->setVisible(fs_style);
+    mBtnPastePosClip->setEnabled(enable_move);
     mCtrlPosX->setEnabled(enable_move);
     mCtrlPosY->setEnabled(enable_move);
     mCtrlPosZ->setEnabled(enable_move);
@@ -476,6 +494,8 @@ void LLPanelObject::getState( )
     mBtnCopySize->setEnabled(enable_scale);
     mBtnPasteSize->setEnabled(enable_scale && mHasClipboardSize);
     mBtnPipetteSize->setEnabled(enable_scale);
+    mBtnPasteSizeClip->setVisible(fs_style);
+    mBtnPasteSizeClip->setEnabled(enable_scale);
     mCtrlScaleX->setEnabled( enable_scale );
     mCtrlScaleY->setEnabled( enable_scale );
     mCtrlScaleZ->setEnabled( enable_scale );
@@ -510,6 +530,8 @@ void LLPanelObject::getState( )
     mBtnCopyRotation->setEnabled(enable_rotate);
     mBtnPasteRotation->setEnabled(enable_rotate && mHasClipboardRot);
     mBtnPipetteRotation->setEnabled(enable_rotate);
+    mBtnPasteRotClip->setVisible(fs_style);
+    mBtnPasteRotClip->setEnabled(enable_rotate);
     mCtrlRotX->setEnabled( enable_rotate );
     mCtrlRotY->setEnabled( enable_rotate );
     mCtrlRotZ->setEnabled( enable_rotate );
@@ -1291,6 +1313,15 @@ void LLPanelObject::getState( )
     mCtrlSculptMirror->setVisible(sculpt_texture_visible && !isMesh);
     mCtrlSculptInvert->setVisible(sculpt_texture_visible && !isMesh);
 
+    if (isMesh && fs_style)
+    {
+        activateMeshFields(objectp);
+    }
+    else
+    {
+        deactivateMeshFields();
+    }
+
     //----------------------------------------------------------------------------
 
     mObject = objectp;
@@ -2058,11 +2089,13 @@ void LLPanelObject::sendSculpt()
 void LLPanelObject::refresh()
 {
     getState();
+    // ast-grep-ignore: no-compound-notnull-query
     if (mObject.notNull() && mObject->isDead())
     {
         mObject = NULL;
     }
 
+    // ast-grep-ignore: no-compound-notnull-query
     if (mRootObject.notNull() && mRootObject->isDead())
     {
         mRootObject = NULL;
@@ -2081,6 +2114,7 @@ void LLPanelObject::draw()
     // Tune the colors of the labels
     LLTool* tool = LLToolMgr::getInstance()->getCurrentTool();
 
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if (tool == LLToolCompTranslate::getInstance())
     {
         mCtrlPosX   ->setLabelColor(LLColor4::red);
@@ -2095,6 +2129,7 @@ void LLPanelObject::draw()
         mCtrlRotY   ->setLabelColor(LLColor4::white);
         mCtrlRotZ   ->setLabelColor(LLColor4::white);
     }
+    // ast-grep-ignore: no-singleton-getinstance-guard
     else if ( tool == LLToolCompScale::getInstance() )
     {
         mCtrlPosX   ->setLabelColor(LLColor4::white);
@@ -2109,6 +2144,7 @@ void LLPanelObject::draw()
         mCtrlRotY   ->setLabelColor(LLColor4::white);
         mCtrlRotZ   ->setLabelColor(LLColor4::white);
     }
+    // ast-grep-ignore: no-singleton-getinstance-guard
     else if ( tool == LLToolCompRotate::getInstance() )
     {
         mCtrlPosX   ->setLabelColor(LLColor4::white);
@@ -2177,6 +2213,10 @@ void LLPanelObject::clearCtrls()
     mBtnPasteRotation->setEnabled(false);
     mBtnCopyPrimParams->setEnabled(false);
     mBtnPastePrimParams->setEnabled(false);
+    mBtnPastePosClip->setEnabled(false);
+    mBtnPasteSizeClip->setEnabled(false);
+    mBtnPasteRotClip->setEnabled(false);
+    deactivateMeshFields();
     getChildView("scale_hole")->setEnabled(false);
     getChildView("scale_taper")->setEnabled(false);
     getChildView("advanced_cut")->setEnabled(false);
@@ -2598,6 +2638,7 @@ void LLPanelObject::onPasteParams()
 
 void LLPanelObject::onClickPipettePos()
 {
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool fEnabled = (LLToolMgr::getInstance()->getCurrentTool() == LLToolPipette::getInstance()) && mBtnPipettePosition->getToggleState();
     if (!fEnabled)
     {
@@ -2614,6 +2655,7 @@ void LLPanelObject::onClickPipettePos()
 
 void LLPanelObject::onClickPipetteSize()
 {
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool fEnabled = (LLToolMgr::getInstance()->getCurrentTool() == LLToolPipette::getInstance()) && mBtnPipetteSize->getToggleState();
     if (!fEnabled)
     {
@@ -2630,6 +2672,7 @@ void LLPanelObject::onClickPipetteSize()
 
 void LLPanelObject::onClickPipetteRot()
 {
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool fEnabled = (LLToolMgr::getInstance()->getCurrentTool() == LLToolPipette::getInstance()) && mBtnPipetteRotation->getToggleState();
     if (!fEnabled)
     {
@@ -2646,6 +2689,7 @@ void LLPanelObject::onClickPipetteRot()
 
 void LLPanelObject::onClickPipetteParams()
 {
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool fEnabled = (LLToolMgr::getInstance()->getCurrentTool() == LLToolPipette::getInstance()) && mBtnPipettePrimParams->getToggleState();
     if (!fEnabled)
     {
@@ -2782,4 +2826,220 @@ void LLPanelObject::onParamsSelect(bool success, LLViewerObject* obj, const LLTe
         }
     }
     mBtnPipettePrimParams->setToggleState(false);
+}
+
+static bool get_vector_from_clipboard(LLVector3* value)
+{
+    std::string string_vec;
+    LLView::getWindow()->pasteTextFromClipboard(string_vec);
+    if (string_vec.empty())
+    {
+        return false;
+    }
+
+    LLVector3 vec;
+    if (sscanf(string_vec.c_str(), "<%f, %f, %f>", vec.mV + 0, vec.mV + 1, vec.mV + 2) == 3)
+    {
+        value->setVec(vec);
+        return true;
+    }
+    return false;
+}
+
+void LLPanelObject::onPastePosClip()
+{
+    if (get_vector_from_clipboard(&mClipboardPos))
+    {
+        mHasClipboardPos = true;
+        onPastePos();
+    }
+    else
+    {
+        LL_INFOS("FloaterTools") << "Couldn't get position vector from clipboard" << LL_ENDL;
+    }
+}
+
+void LLPanelObject::onPasteSizeClip()
+{
+    if (get_vector_from_clipboard(&mClipboardSize))
+    {
+        mHasClipboardSize = true;
+        onPasteSize();
+    }
+    else
+    {
+        LL_INFOS("FloaterTools") << "Couldn't get size vector from clipboard" << LL_ENDL;
+    }
+}
+
+void LLPanelObject::onPasteRotClip()
+{
+    if (get_vector_from_clipboard(&mClipboardRot))
+    {
+        mHasClipboardRot = true;
+        onPasteRot();
+    }
+    else
+    {
+        LL_INFOS("FloaterTools") << "Couldn't get rotation vector from clipboard" << LL_ENDL;
+    }
+}
+
+void LLPanelObject::changePrecision(S32 decimal_precision)
+{
+    decimal_precision = llclamp(decimal_precision, 3, 5);
+    mCtrlPosX->setPrecision(decimal_precision);
+    mCtrlPosY->setPrecision(decimal_precision);
+    mCtrlPosZ->setPrecision(decimal_precision);
+    mCtrlScaleX->setPrecision(decimal_precision);
+    mCtrlScaleY->setPrecision(decimal_precision);
+    mCtrlScaleZ->setPrecision(decimal_precision);
+    mCtrlRotX->setPrecision(decimal_precision);
+    mCtrlRotY->setPrecision(decimal_precision);
+    mCtrlRotZ->setPrecision(decimal_precision);
+}
+
+void LLPanelObject::onCommitLOD()
+{
+    const S32 lod = mComboLOD->getValue().asInteger();
+    gSavedSettings.setS32("DebugSelectionLODs", lod);
+
+    struct LLUpdateSelectionLODFunctor : public LLSelectedObjectFunctor
+    {
+        bool apply(LLViewerObject* objectp) override
+        {
+            if (objectp->mDrawable.notNull())
+            {
+                if (LLVOVolume* vol = objectp->mDrawable->getVOVolume())
+                {
+                    vol->updateLOD();
+                }
+            }
+            return true;
+        }
+    } update_lod;
+    LLSelectMgr::instance().getSelection()->applyToObjects(&update_lod);
+}
+
+void LLPanelObject::activateMeshFields(LLViewerObject* objectp)
+{
+    if (!objectp || objectp->mDrawable.isNull())
+    {
+        deactivateMeshFields();
+        return;
+    }
+    LLVOVolume* vol = objectp->mDrawable->getVOVolume();
+    if (!vol)
+    {
+        deactivateMeshFields();
+        return;
+    }
+
+    LLStringUtil::format_map_t args;
+    static const char*         data_fields[4] = { "LOWESTTRIS", "LOWTRIS", "MIDTRIS", "HIGHTRIS" };
+    for (S32 i = 0; i < 4; ++i)
+    {
+        args[data_fields[i]] = llformat("%d", vol->getLODTriangleCount(i));
+    }
+
+    LLTextBox* num_tris = getChild<LLTextBox>("mesh_lod_num_tris");
+    num_tris->setText(getString("mesh_lod_num_tris_values", args));
+    num_tris->setVisible(true);
+
+    childSetVisible("mesh_info_label", true);
+    childSetVisible("lod_label", true);
+    childSetVisible("lod_num_tris", true);
+    childSetVisible("mesh_lod_label", true);
+    mComboLOD->setValue(gSavedSettings.getS32("DebugSelectionLODs"));
+    mComboLOD->setEnabled(true);
+    mComboLOD->setVisible(true);
+
+    F32 radius = 0.f;
+    if (objectp->mDrawable->isState(LLDrawable::RIGGED))
+    {
+        LLVOAvatar* avatar = objectp->getAvatar();
+        if (!avatar || !avatar->mDrawable)
+        {
+            hideMeshLODSwapFields();
+            return;
+        }
+        radius = avatar->getBinRadius();
+    }
+    else
+    {
+        radius = objectp->getVolume() ? objectp->getVolume()->mLODScaleBias.scaledVec(objectp->getScale()).length()
+                                      : objectp->getScale().length();
+    }
+
+    constexpr F32 max_distance = 512.f;
+    const F32     dlowest      = llmin(radius / 0.03f, max_distance);
+    const F32     dlow         = llmin(radius / 0.06f, max_distance);
+    const F32     dmid         = llmin(radius / 0.24f, max_distance);
+
+    childSetVisible("object_radius", true);
+    LLTextBox* tb = getChild<LLTextBox>("object_radius_value");
+    tb->setText(llformat("%.3f", radius));
+    tb->setVisible(true);
+
+    childSetVisible("ObjectLODbehaviourLabel", true);
+
+    F32 factor     = 1.25f;
+    args["FACTOR"] = llformat("%.3f", factor);
+    tb             = getChild<LLTextBox>("LOD_swap_ll_default");
+    tb->setToolTip(getString("ll_lod_tooltip_msg", args));
+    tb->setVisible(true);
+    setLODDistValues(getChild<LLTextBox>("LOD_swap_ll_values"), factor, dmid, dlow, dlowest);
+
+    factor         = 2.0f;
+    args["FACTOR"] = llformat("%.3f", factor);
+    tb             = getChild<LLTextBox>("LOD_swap_fs_default");
+    tb->setToolTip(getString("fs_lod_tooltip_msg", args));
+    tb->setVisible(true);
+    setLODDistValues(getChild<LLTextBox>("LOD_swap_fs_values"), factor, dmid, dlow, dlowest);
+
+    factor         = LLVOVolume::sLODFactor;
+    args["FACTOR"] = llformat("%.3f", factor);
+    tb             = getChild<LLTextBox>("LOD_swap_usr_current");
+    tb->setText(getString("user_lod_label_string", args));
+    tb->setVisible(true);
+    setLODDistValues(getChild<LLTextBox>("LOD_swap_usr_values"), factor, dmid, dlow, dlowest);
+}
+
+void LLPanelObject::hideMeshLODSwapFields()
+{
+    childSetVisible("object_radius", false);
+    childSetVisible("object_radius_value", false);
+    childSetVisible("ObjectLODbehaviourLabel", false);
+    childSetVisible("LOD_swap_ll_default", false);
+    childSetVisible("LOD_swap_ll_values", false);
+    childSetVisible("LOD_swap_fs_default", false);
+    childSetVisible("LOD_swap_fs_values", false);
+    childSetVisible("LOD_swap_usr_current", false);
+    childSetVisible("LOD_swap_usr_values", false);
+}
+
+void LLPanelObject::setLODDistValues(LLTextBox* tb, F32 factor, F32 dmid, F32 dlow, F32 dlowest)
+{
+    LLStringUtil::format_map_t args;
+    args["HIGH2MED"]   = llformat("%.1f", factor * dmid);
+    args["MED2LOW"]    = llformat("%.1f", factor * dlow);
+    args["LOW2LOWEST"] = llformat("%.1f", factor * dlowest);
+    tb->setText(getString("LODSwapFormatString", args));
+    tb->setVisible(true);
+    tb->setEnabled(true);
+}
+
+void LLPanelObject::deactivateMeshFields()
+{
+    childSetVisible("mesh_info_label", false);
+    childSetVisible("lod_label", false);
+    childSetVisible("lod_num_tris", false);
+    childSetVisible("mesh_lod_num_tris", false);
+    childSetVisible("mesh_lod_label", false);
+
+    mComboLOD->setCurrentByIndex(0);
+    mComboLOD->setEnabled(false);
+    mComboLOD->setVisible(false);
+
+    hideMeshLODSwapFields();
 }

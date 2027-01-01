@@ -58,6 +58,7 @@ public:
     void            onNewScriptFlyoutCommit(LLUICtrl* ctrl);
     void            onNewNotecardCommit();
     static void     onClickPermissions(void*);
+    static void     onClickResetScripts(void*);
     void            onClickPublish();
 
     void            createTaskInventoryItemHelper(LLViewerObject* object,
@@ -89,15 +90,18 @@ protected:
     bool mLastLuaRegion { false };
     bool mNewScriptIsLua { false };
     boost::signals2::connection mSimulatorFeaturesConnection;
+    boost::signals2::connection mFSStyleConnection;
 
 private:
     bool isLuaEnabledForObjectRegion(LLViewerObject *objectp);
+    void updateFSStyleLayout();
 
 public:
     class LLFilterEditor* mFilterEditor;
     LLSaveFolderState mSavedFolderState;
     LLPanelObjectInventory* mPanelInventoryObject;
     LLButton* mPublishButton { nullptr };
+    LLButton*               mResetScriptsButton{ nullptr };
 };
 
 #endif // LL_LLPANELCONTENTS_H

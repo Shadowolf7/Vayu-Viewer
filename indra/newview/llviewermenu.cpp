@@ -83,6 +83,7 @@
 #include "llfloaterscriptdebug.h"
 #include "llfloatersnapshot.h"
 #include "llscripteditorws.h"
+#include "piemenu.h"
 #include "llfloatertools.h"
 #include "llfloaterworldmap.h"
 #include "llfloaterbuildoptions.h"
@@ -198,6 +199,15 @@ LLContextMenu   *gMenuAttachmentOther = NULL;
 LLContextMenu   *gMenuLand  = NULL;
 LLContextMenu   *gMenuMuteParticle = NULL;
 
+// Classic circular pie menus
+PieMenu* gPieMenuAvatarSelf      = NULL;
+PieMenu* gPieMenuAvatarOther     = NULL;
+PieMenu* gPieMenuObject          = NULL;
+PieMenu* gPieMenuAttachmentSelf  = NULL;
+PieMenu* gPieMenuAttachmentOther = NULL;
+PieMenu* gPieMenuLand            = NULL;
+PieMenu* gPieMenuMuteParticle    = NULL;
+
 const std::string SAVE_INTO_TASK_INVENTORY("Save Object Back to Object Contents");
 
 LLMenuGL* gAttachSubMenu = NULL;
@@ -213,6 +223,13 @@ LLContextMenu* gDetachScreenPieMenu = NULL;
 LLContextMenu* gDetachAttSelfMenu = NULL;
 LLContextMenu* gDetachHUDAttSelfMenu = NULL;
 LLContextMenu* gDetachBodyPartPieMenus[9];
+
+PieMenu* gPieAttachScreenMenu = NULL;
+PieMenu* gPieAttachMenu       = NULL;
+PieMenu* gPieAttachBodyPartMenus[8];
+PieMenu* gPieDetachMenu       = NULL;
+PieMenu* gPieDetachScreenMenu = NULL;
+PieMenu* gPieDetachBodyPartMenus[8];
 
 //
 // Local prototypes
@@ -554,6 +571,27 @@ void init_menus()
 
     gMenuMuteParticle = LLUICtrlFactory::createFromFile<LLContextMenu>(
         "menu_mute_particle.xml", gMenuHolder, registry);
+
+    ///
+    /// Classic circular pie menus
+    ///
+    gPieMenuAvatarSelf  = LLUICtrlFactory::createFromFile<PieMenu>("menu_pie_avatar_self.xml", gMenuHolder, registry);
+    gPieMenuAvatarOther = LLUICtrlFactory::createFromFile<PieMenu>("menu_pie_avatar_other.xml", gMenuHolder, registry);
+
+    gPieDetachScreenMenu = gMenuHolder->getChild<PieMenu>("Pie Object Detach HUD", true);
+    gPieDetachMenu       = gMenuHolder->getChild<PieMenu>("Pie Object Detach", true);
+
+    gPieMenuObject = LLUICtrlFactory::createFromFile<PieMenu>("menu_pie_object.xml", gMenuHolder, registry);
+
+    gPieAttachScreenMenu = gMenuHolder->getChild<PieMenu>("Pie Object Attach HUD");
+    gPieAttachMenu       = gMenuHolder->getChild<PieMenu>("Pie Object Attach");
+
+    gPieMenuAttachmentSelf  = LLUICtrlFactory::createFromFile<PieMenu>("menu_pie_attachment_self.xml", gMenuHolder, registry);
+    gPieMenuAttachmentOther = LLUICtrlFactory::createFromFile<PieMenu>("menu_pie_attachment_other.xml", gMenuHolder, registry);
+
+    gPieMenuLand = LLUICtrlFactory::createFromFile<PieMenu>("menu_pie_land.xml", gMenuHolder, registry);
+
+    gPieMenuMuteParticle = LLUICtrlFactory::createFromFile<PieMenu>("menu_pie_mute_particle.xml", gMenuHolder, registry);
 
     ///
     /// set up the colors
@@ -3134,6 +3172,21 @@ void cleanup_menus()
 
     delete gMenuHolder;
     gMenuHolder = NULL;
+
+    // Pie menus and their dynamic submenus were owned and deleted by gMenuHolder.
+    gPieMenuAvatarSelf      = nullptr;
+    gPieMenuAvatarOther     = nullptr;
+    gPieMenuObject          = nullptr;
+    gPieMenuAttachmentSelf  = nullptr;
+    gPieMenuAttachmentOther = nullptr;
+    gPieMenuLand            = nullptr;
+    gPieMenuMuteParticle    = nullptr;
+    gPieAttachScreenMenu    = nullptr;
+    gPieAttachMenu          = nullptr;
+    gPieDetachMenu          = nullptr;
+    gPieDetachScreenMenu    = nullptr;
+    std::fill(std::begin(gPieAttachBodyPartMenus), std::end(gPieAttachBodyPartMenus), nullptr);
+    std::fill(std::begin(gPieDetachBodyPartMenus), std::end(gPieDetachBodyPartMenus), nullptr);
 }
 
 //-----------------------------------------------------------------------------
@@ -6087,6 +6140,7 @@ class LLToolsEnablePathfinding : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
+        // ast-grep-ignore: no-singleton-getinstance-guard
         return (LLPathfindingManager::getInstance() != NULL) && LLPathfindingManager::getInstance()->isPathfindingEnabledForCurrentRegion();
     }
 };
@@ -6095,6 +6149,7 @@ class LLToolsEnablePathfindingView : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
+        // ast-grep-ignore: no-singleton-getinstance-guard
         return (LLPathfindingManager::getInstance() != NULL) && LLPathfindingManager::getInstance()->isPathfindingEnabledForCurrentRegion() && LLPathfindingManager::getInstance()->isPathfindingViewEnabled();
     }
 };
@@ -6103,6 +6158,7 @@ class LLToolsDoPathfindingRebakeRegion : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
+        // ast-grep-ignore: no-singleton-getinstance-guard
         bool hasPathfinding = (LLPathfindingManager::getInstance() != NULL);
 
         if (hasPathfinding)
@@ -6258,9 +6314,10 @@ class LLToolsEnableSelectNextPart : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
-        bool new_value = (!LLSelectMgr::getInstance()->getSelection()->isEmpty()
-                          && (gSavedSettings.getBOOL("EditLinkedParts")
-                              || LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool()));
+        bool new_value = (!LLSelectMgr::getInstance()->getSelection()->isEmpty() &&
+                          (gSavedSettings.getBOOL("EditLinkedParts")
+                           // ast-grep-ignore: no-singleton-getinstance-guard
+                           || LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool()));
         return new_value;
     }
 };
@@ -6272,6 +6329,7 @@ class LLToolsSelectNextPartFace : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
+        // ast-grep-ignore: no-singleton-getinstance-guard
         bool cycle_faces = LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool();
         bool cycle_linked = gSavedSettings.getBOOL("EditLinkedParts");
 
@@ -6690,11 +6748,11 @@ void handle_object_return()
 
 void handle_object_delete()
 {
-
-        if (LLSelectMgr::getInstance())
-        {
-            LLSelectMgr::getInstance()->doDelete();
-        }
+    // ast-grep-ignore: no-singleton-getinstance-guard
+    if (LLSelectMgr::getInstance())
+    {
+        LLSelectMgr::getInstance()->doDelete();
+    }
 
         // and close any pie/context menus when done
         gMenuHolder->hideMenus();
@@ -8626,91 +8684,96 @@ bool queue_actions(LLFloaterScriptQueue* q, const std::string& msg)
     return !fail;
 }
 
+void handle_selected_script_action(const std::string& action)
+{
+    // [RLVa:KB] - Checked: 2010-04-19 (RLVa-1.2.0f) | Modified: RLVa-1.0.5a
+    // We'll allow resetting the scripts of objects on a non-attachable attach point since they wouldn't be able to circumvent anything
+    if ((rlv_handler_t::isEnabled()) && (gRlvAttachmentLocks.hasLockedAttachmentPoint(RLV_LOCK_REMOVE)))
+    {
+        LLObjectSelectionHandle  hSel = LLSelectMgr::getInstance()->getSelection();
+        RlvSelectHasLockedAttach f;
+        if ((hSel->isAttachment()) && (hSel->getFirstNode(&f) != NULL))
+            return;
+    }
+    // [/RLVa:KB]
+
+    std::string target = "lsl2";
+    std::string msg, name;
+    std::string title;
+    if (action == "compile mono")
+    {
+        name   = "compile_queue";
+        target = "mono";
+        msg    = "Recompile";
+        title  = LLTrans::getString("CompileQueueTitle");
+    }
+    if (action == "compile lsl")
+    {
+        name  = "compile_queue";
+        msg   = "Recompile";
+        title = LLTrans::getString("CompileQueueTitle");
+    }
+    else if (action == "compile lua")
+    {
+        name   = "compile_queue";
+        target = "luau";
+        msg    = "Recompile";
+        title  = LLTrans::getString("CompileQueueTitle");
+    }
+    else if (action == "compile lsl-luau")
+    {
+        name   = "compile_queue";
+        target = "lsl-luau";
+        msg    = "Recompile";
+        title  = LLTrans::getString("CompileQueueTitle");
+    }
+    else if (action == "reset")
+    {
+        name  = "reset_queue";
+        msg   = "Reset";
+        title = LLTrans::getString("ResetQueueTitle");
+    }
+    else if (action == "start")
+    {
+        name  = "start_queue";
+        msg   = "SetRunning";
+        title = LLTrans::getString("RunQueueTitle");
+    }
+    else if (action == "stop")
+    {
+        name  = "stop_queue";
+        msg   = "SetRunningNot";
+        title = LLTrans::getString("NotRunQueueTitle");
+    }
+    else if (action == "delete")
+    {
+        name  = "delete_queue";
+        msg   = "Delete";
+        title = LLTrans::getString("DeleteQueueTitle");
+    }
+    LLUUID id;
+    id.generate();
+
+    LLFloaterScriptQueue* queue = LLFloaterReg::getTypedInstance<LLFloaterScriptQueue>(name, LLSD(id));
+    if (queue)
+    {
+        queue->setCompileTarget(target);
+        if (queue_actions(queue, msg))
+        {
+            queue->setTitle(title);
+        }
+    }
+    else
+    {
+        LL_WARNS() << "Failed to generate LLFloaterScriptQueue with action: " << action << LL_ENDL;
+    }
+}
+
 class LLToolsSelectedScriptAction : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
-// [RLVa:KB] - Checked: 2010-04-19 (RLVa-1.2.0f) | Modified: RLVa-1.0.5a
-        // We'll allow resetting the scripts of objects on a non-attachable attach point since they wouldn't be able to circumvent anything
-        if ( (rlv_handler_t::isEnabled()) && (gRlvAttachmentLocks.hasLockedAttachmentPoint(RLV_LOCK_REMOVE)) )
-        {
-            LLObjectSelectionHandle hSel = LLSelectMgr::getInstance()->getSelection();
-            RlvSelectHasLockedAttach f;
-            if ( (hSel->isAttachment()) && (hSel->getFirstNode(&f) != NULL) )
-                return true;
-        }
-// [/RLVa:KB]
-
-        std::string action = userdata.asString();
-        std::string target = "lsl2";
-        std::string msg, name;
-        std::string title;
-        if (action == "compile mono")
-        {
-            name = "compile_queue";
-            target = "mono";
-            msg = "Recompile";
-            title = LLTrans::getString("CompileQueueTitle");
-        }
-        if (action == "compile lsl")
-        {
-            name = "compile_queue";
-            msg = "Recompile";
-            title = LLTrans::getString("CompileQueueTitle");
-        }
-        else if (action == "compile lua")
-        {
-            name = "compile_queue";
-            target = "luau";
-            msg = "Recompile";
-            title = LLTrans::getString("CompileQueueTitle");
-        }
-        else if (action == "compile lsl-luau")
-        {
-            name = "compile_queue";
-            target = "lsl-luau";
-            msg = "Recompile";
-            title = LLTrans::getString("CompileQueueTitle");
-        }
-        else if (action == "reset")
-        {
-            name = "reset_queue";
-            msg = "Reset";
-            title = LLTrans::getString("ResetQueueTitle");
-        }
-        else if (action == "start")
-        {
-            name = "start_queue";
-            msg = "SetRunning";
-            title = LLTrans::getString("RunQueueTitle");
-        }
-        else if (action == "stop")
-        {
-            name = "stop_queue";
-            msg = "SetRunningNot";
-            title = LLTrans::getString("NotRunQueueTitle");
-        }
-        else if (action == "delete")
-        {
-            name = "delete_queue";
-            msg = "Delete";
-            title = LLTrans::getString("DeleteQueueTitle");
-        }
-        LLUUID id; id.generate();
-
-        LLFloaterScriptQueue* queue =LLFloaterReg::getTypedInstance<LLFloaterScriptQueue>(name, LLSD(id));
-        if (queue)
-        {
-            queue->setCompileTarget(target);
-            if (queue_actions(queue, msg))
-            {
-                queue->setTitle(title);
-            }
-        }
-        else
-        {
-            LL_WARNS() << "Failed to generate LLFloaterScriptQueue with action: " << action << LL_ENDL;
-        }
+        handle_selected_script_action(userdata.asString());
         return true;
     }
 };
@@ -9168,6 +9231,7 @@ class LLEditableSelectedLua : public view_listener_t
 bool enable_object_take_copy()
 {
     bool all_valid = false;
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if (LLSelectMgr::getInstance())
     {
         if (LLSelectMgr::getInstance()->getSelection()->getRootObjectCount() > 0)
@@ -9270,6 +9334,7 @@ class LLToolsEnableToolNotPie : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
+        // ast-grep-ignore: no-singleton-getinstance-guard
         bool new_value = ( LLToolMgr::getInstance()->getBaseTool() != LLToolPie::getInstance() );
         return new_value;
     }
@@ -11142,6 +11207,10 @@ void initialize_menus()
     // Self context menu
     view_listener_t::addMenu(new LLSelfToggleSitStand(), "Self.ToggleSitStand");
     enable.add("Self.EnableSitStand", boost::bind(&enable_sit_stand));
+    view_listener_t::addMenu(new LLSelfStandUp(), "Self.StandUp");
+    enable.add("Self.EnableStandUp", boost::bind(&enable_standup_self));
+    view_listener_t::addMenu(new LLSelfSitDown(), "Self.SitDown");
+    enable.add("Self.EnableSitDown", boost::bind(&enable_sitdown_self));
     view_listener_t::addMenu(new LLSelfRemoveAllAttachments(), "Self.RemoveAllAttachments");
 
     view_listener_t::addMenu(new LLSelfEnableRemoveAllAttachments(), "Self.EnableRemoveAllAttachments");

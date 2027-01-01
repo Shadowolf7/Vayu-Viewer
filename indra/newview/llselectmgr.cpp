@@ -89,6 +89,7 @@
 #include "llviewermedia.h"
 #include "llviewermediafocus.h"
 #include "llviewermenu.h"
+#include "piemenu.h"
 #include "llviewerobject.h"
 #include "llviewerobjectlist.h"
 #include "llviewerregion.h"
@@ -2383,7 +2384,7 @@ void LLSelectMgr::selectionRevertShinyColors()
                     LLMaterialPtr old_mat = object->getTE(te)->getMaterialParams();
                     if (!old_mat.isNull())
                     {
-                        LLMaterialPtr new_mat = gFloaterTools->getPanelFace()->createDefaultMaterial(old_mat);
+                        LLMaterialPtr new_mat = gFloaterTools->createDefaultMaterial(old_mat);
                         new_mat->setSpecularLightColor(color);
                         object->getTE(te)->setMaterialParams(new_mat);
                         LLMaterialMgr::getInstance()->put(object->getID(), te, *new_mat);
@@ -3297,7 +3298,7 @@ void LLSelectMgr::adjustTexturesByScale(bool send_to_sim, bool stretch)
                     if (tep && !tep->getMaterialParams().isNull())
                     {
                         LLMaterialPtr orig = tep->getMaterialParams();
-                        LLMaterialPtr p = gFloaterTools->getPanelFace()->createDefaultMaterial(orig);
+                        LLMaterialPtr p    = gFloaterTools->createDefaultMaterial(orig);
                         p->setNormalRepeat(normal_scale_s, normal_scale_t);
                         p->setSpecularRepeat(specular_scale_s, specular_scale_t);
 
@@ -3323,7 +3324,7 @@ void LLSelectMgr::adjustTexturesByScale(bool send_to_sim, bool stretch)
                     if (tep && !tep->getMaterialParams().isNull())
                     {
                         LLMaterialPtr orig = tep->getMaterialParams();
-                        LLMaterialPtr p = gFloaterTools->getPanelFace()->createDefaultMaterial(orig);
+                        LLMaterialPtr p    = gFloaterTools->createDefaultMaterial(orig);
 
                         p->setNormalRepeat(normal_scale_s, normal_scale_t);
                         p->setSpecularRepeat(specular_scale_s, specular_scale_t);
@@ -5283,7 +5284,7 @@ void LLSelectMgr::deselectAllIfTooFar()
 
     // HACK: Don't deselect when we're navigating to rate an object's
     // owner or creator.  JC
-    if (gMenuObject->getVisible())
+    if (gMenuObject->getVisible() || gPieMenuObject->getVisible())
     {
         return;
     }

@@ -5535,4 +5535,9 @@ and report the problem.
     <string name="AlchemyFeedbackRateLimitedQueued">The server is busy. Your report will be sent automatically later; you can close this window.</string>
     <string name="AlchemyFeedbackUnreachableQueued">Couldn't reach the server. Your report will be sent automatically once it can be; you can close this window.</string>
     <string name="AlchemyFeedbackDisconnectedQueued">You're disconnected. Your report will be sent the next time Alchemy starts; you can close this window.</string>
+
+    <!-- Classic pie menu avatar render mode labels -->
+    <string name="Pie_av_render_normally">Normally</string>
+    <string name="Pie_av_render_never">Never</string>
+    <string name="Pie_av_render_fully">Fully</string>
 </strings>

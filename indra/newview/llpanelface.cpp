@@ -557,10 +557,40 @@ LLPanelFace::LLPanelFace()
     mCommitCallbackRegistrar.add("PanelFace.menuDoToSelected", boost::bind(&LLPanelFace::menuDoToSelected, this, _2));
     mEnableCallbackRegistrar.add("PanelFace.menuEnable", boost::bind(&LLPanelFace::menuEnableItem, this, _2));
     mCommitCallbackRegistrar.add("BuildTool.SelectSameTexture", boost::bind(&LLPanelFace::onClickBtnSelectSameTexture, this, _1, _2));
+
+    buildFromFile("panel_tools_texture.xml");
+}
+
+void LLPanelFace::changePrecision(S32 decimal_precision)
+{
+    mTexScaleU->setPrecision(decimal_precision);
+    mTexScaleV->setPrecision(decimal_precision);
+    mTexOffsetU->setPrecision(decimal_precision);
+    mTexOffsetV->setPrecision(decimal_precision);
+    mTexRotate->setPrecision(decimal_precision);
+    mTexRepeat->setPrecision(decimal_precision);
+    mBumpyScaleU->setPrecision(decimal_precision);
+    mBumpyScaleV->setPrecision(decimal_precision);
+    mBumpyOffsetU->setPrecision(decimal_precision);
+    mBumpyOffsetV->setPrecision(decimal_precision);
+    mBumpyRotate->setPrecision(decimal_precision);
+    mShinyScaleU->setPrecision(decimal_precision);
+    mShinyScaleV->setPrecision(decimal_precision);
+    mShinyOffsetU->setPrecision(decimal_precision);
+    mShinyOffsetV->setPrecision(decimal_precision);
+    mShinyRotate->setPrecision(decimal_precision);
+    mPBRScaleU->setPrecision(decimal_precision);
+    mPBRScaleV->setPrecision(decimal_precision);
+    mPBROffsetU->setPrecision(decimal_precision);
+    mPBROffsetV->setPrecision(decimal_precision);
+    mPBRRotate->setPrecision(decimal_precision);
+    mPBRRepeat->setPrecision(decimal_precision);
 }
 
 LLPanelFace::~LLPanelFace()
 {
+    LLGLTFMaterialList::removeSelectionUpdateCallback(&LLPanelFace::onMaterialOverrideReceived);
+    sMaterialOverrideSelection.disconnect();
     unloadMedia();
 }
 
@@ -1170,6 +1200,7 @@ void LLPanelFace::updateUI(bool force_set_values /*false*/)
 
         static S32 selected_te = -1;
         static LLUUID prev_obj_id;
+        // ast-grep-ignore: no-singleton-getinstance-guard
         if ((LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool()) &&
             !LLSelectMgr::getInstance()->getSelection()->isMultipleTESelected())
         {
@@ -4068,6 +4099,7 @@ void LLPanelFace::onCopyColor()
 
     // a way to resolve situations where source and target have different amount of faces
     S32 num_tes = llmin((S32)objectp->getNumTEs(), (S32)objectp->getNumFaces());
+    // ast-grep-ignore: no-singleton-getinstance-guard
     mClipboardParams["color_all_tes"] = (num_tes != 1) || (LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool());
     for (S32 te = 0; te < num_tes; ++te)
     {
@@ -4110,6 +4142,7 @@ void LLPanelFace::onPasteColor()
         return;
     }
 
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool face_selection_mode = LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool();
     LLSD &clipboard = mClipboardParams["color"]; // array
     S32 num_tes = llmin((S32)objectp->getNumTEs(), (S32)objectp->getNumFaces());
@@ -4318,6 +4351,7 @@ void LLPanelFace::onCopyTexture()
 
     // a way to resolve situations where source and target have different amount of faces
     S32 num_tes = llmin((S32)objectp->getNumTEs(), (S32)objectp->getNumFaces());
+    // ast-grep-ignore: no-singleton-getinstance-guard
     mClipboardParams["texture_all_tes"] = (num_tes != 1) || (LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool());
     for (S32 te = 0; te < num_tes; ++te)
     {
@@ -4508,6 +4542,7 @@ void LLPanelFace::onPasteTexture()
         return;
     }
 
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool face_selection_mode = LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool();
     LLSD &clipboard = mClipboardParams["texture"]; // array
     S32 num_tes = llmin((S32)objectp->getNumTEs(), (S32)objectp->getNumFaces());

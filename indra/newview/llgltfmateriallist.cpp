@@ -51,6 +51,7 @@
 #include <boost/iostreams/device/array.hpp>
 #include <boost/iostreams/stream.hpp>
 
+#include <algorithm>
 #include <unordered_set>
 
 LLGLTFMaterialList gGLTFMaterialList;
@@ -149,8 +150,13 @@ public:
 
     void addCallback(void(*callback)(const LLUUID& object_id, S32 side))
     {
-        mSelectionCallbacks.push_back(callback);
+        if (std::find(mSelectionCallbacks.begin(), mSelectionCallbacks.end(), callback) == mSelectionCallbacks.end())
+        {
+            mSelectionCallbacks.push_back(callback);
+        }
     }
+
+    void removeCallback(void (*callback)(const LLUUID& object_id, S32 side)) { std::erase(mSelectionCallbacks, callback); }
 
     void doSelectionCallbacks(const LLUUID& object_id, S32 side)
     {
@@ -613,6 +619,9 @@ void LLGLTFMaterialList::addSelectionUpdateCallback(void(*update_callback)(const
 {
     handle_gltf_override_message.addCallback(update_callback);
 }
+
+void LLGLTFMaterialList::removeSelectionUpdateCallback(void (*update_callback)(const LLUUID& object_id, S32 side))
+{ handle_gltf_override_message.removeCallback(update_callback); }
 
 class AssetLoadUserData
 {

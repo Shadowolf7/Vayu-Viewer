@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<panel
+ border="true"
+ follows="all"
+ height="408"
+ label="Menus &amp; Build"
+ layout="topleft"
+ left="102"
+ name="Interface menus panel"
+ top="1"
+ width="517">
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="18"
+    layout="topleft"
+    left="30"
+    name="PieMenuText"
+    mouse_opaque="false"
+    top="12"
+    width="300"
+    valign="center">
+    Pie Menu:
+  </text>
+  <check_box
+    control_name="UsePieMenu"
+    follows="left|top"
+    height="18"
+    initial_value="false"
+    label="Use classic Pie Menu instead of context menus"
+    layout="topleft"
+    left="45"
+    name="UsePieMenuCheck"
+    tool_tip="Use the classic circular pie menu instead of rectangular context menus when right-clicking on land, avatars, objects, or attachments"
+    top_pad="6"
+    width="440" />
+  <check_box
+    control_name="PieMenuOuterRingShade"
+    enabled_control="UsePieMenu"
+    follows="left|top"
+    height="18"
+    initial_value="true"
+    label="Show outer ring shade on pie submenus"
+    layout="topleft"
+    left="60"
+    name="PieMenuOuterRingShadeCheck"
+    tool_tip="Draw a shaded outer ring on pie menu slices that open submenus"
+    top_pad="4"
+    width="425" />
+  <check_box
+    control_name="PieMenuPopupFontEffect"
+    enabled_control="UsePieMenu"
+    follows="left|top"
+    height="18"
+    initial_value="true"
+    label="Animate pie slice labels on popup"
+    layout="topleft"
+    left="60"
+    name="PieMenuPopupFontEffectCheck"
+    tool_tip="Animate pie menu slice labels into position when the pie menu opens"
+    top_pad="4"
+    width="425" />
+  <check_box
+    control_name="OverridePieColors"
+    enabled_control="UsePieMenu"
+    follows="left|top"
+    height="18"
+    initial_value="false"
+    label="Override skin pie menu colors"
+    layout="topleft"
+    left="60"
+    name="OverridePieColorsCheck"
+    tool_tip="Override the pie menu colors defined by the active skin using the opacity and edge fade settings below"
+    top_pad="4"
+    width="425" />
+  <text
+    type="string"
+    length="1"
+    enabled_control="OverridePieColors"
+    follows="left|top"
+    height="16"
+    layout="topleft"
+    left="75"
+    name="pie_opacity_label"
+    mouse_opaque="false"
+    top_pad="6"
+    width="150">
+    Pie menu opacity:
+  </text>
+  <slider
+    can_edit_text="true"
+    control_name="PieMenuOpacity"
+    decimal_digits="2"
+    enabled_control="OverridePieColors"
+    follows="left|top"
+    height="15"
+    increment="0.05"
+    initial_value="0.85"
+    layout="topleft"
+    left_pad="10"
+    max_val="1.0"
+    min_val="0.0"
+    name="pie_menu_opacity_slider"
+    top_delta="0"
+    width="200" />
+  <text
+    type="string"
+    length="1"
+    enabled_control="OverridePieColors"
+    follows="left|top"
+    height="16"
+    layout="topleft"
+    left="75"
+    name="pie_fade_label"
+    mouse_opaque="false"
+    top_pad="6"
+    width="150">
+    Outer edge fade:
+  </text>
+  <slider
+    can_edit_text="true"
+    control_name="PieMenuFade"
+    decimal_digits="2"
+    enabled_control="OverridePieColors"
+    follows="left|top"
+    height="15"
+    increment="0.05"
+    initial_value="0.3"
+    layout="topleft"
+    left_pad="10"
+    max_val="1.0"
+    min_val="0.0"
+    name="pie_menu_fade_slider"
+    top_delta="0"
+    width="200" />
+
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="18"
+    layout="topleft"
+    left="30"
+    name="BuildToolsStyleText"
+    mouse_opaque="false"
+    top_pad="22"
+    width="440"
+    valign="center">
+    Build / Edit Floater (Firestorm Style):
+  </text>
+  <check_box
+    control_name="FSBuildToolsStyle"
+    follows="left|top"
+    height="18"
+    initial_value="false"
+    label="Enable Firestorm-style Build Tools extras"
+    layout="topleft"
+    left="45"
+    name="FSBuildToolsStyleCheck"
+    tool_tip="Shows Copy Keys, Show Highlight, More/Less collapse, OS clipboard vector paste, Mesh LOD info and preview, and Reset Scripts under Content"
+    top_pad="6"
+    width="440" />
+  <check_box
+    control_name="FSUseNewTexturePanel"
+    follows="left|top"
+    height="18"
+    initial_value="false"
+    label="Use Firestorm consolidated Texture &amp; Materials panel"
+    layout="topleft"
+    left="45"
+    name="FSUseNewTexturePanelCheck"
+    tool_tip="Replaces the default Texture tab in Build Tools with Firestorm's compact consolidated PBR / Blinn-Phong / Media panel"
+    top_pad="6"
+    width="440" />
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="18"
+    layout="topleft"
+    left="45"
+    name="build_precision_label"
+    mouse_opaque="false"
+    top_pad="10"
+    width="200"
+    valign="center">
+    Build Tools decimal precision:
+  </text>
+  <spinner
+    control_name="FSBuildToolDecimalPrecision"
+    decimal_digits="0"
+    follows="left|top"
+    height="20"
+    increment="1"
+    initial_value="3"
+    layout="topleft"
+    left_pad="10"
+    max_val="5"
+    min_val="3"
+    name="build_tool_precision_spinner"
+    top_delta="0"
+    width="60" />
+</panel>

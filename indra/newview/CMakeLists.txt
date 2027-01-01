@@ -556,6 +556,7 @@ if(AL_BUILD_VIEWER)
     llfloatertelehub.cpp
     llfloatertestinspectors.cpp
     llfloatertestlistview.cpp
+    fspanelface.cpp
     llfloatertools.cpp
     llfloatertopobjects.cpp
     llfloatertos.cpp
@@ -1004,6 +1005,10 @@ if(AL_BUILD_VIEWER)
     llxmlrpctransaction.cpp
     lutcube.cpp
     noise.cpp
+    pieautohide.cpp
+    piemenu.cpp
+    pieseparator.cpp
+    pieslice.cpp
     pipeline.cpp
     rlvactions.cpp
     rlvenvironment.cpp
@@ -1471,6 +1476,7 @@ if(AL_BUILD_VIEWER)
     llfloatertelehub.h
     llfloatertestinspectors.h
     llfloatertestlistview.h
+    fspanelface.h
     llfloatertools.h
     llfloatertopobjects.h
     llfloatertos.h
@@ -1908,6 +1914,10 @@ if(AL_BUILD_VIEWER)
     llxmlrpctransaction.h
     lutcube.h
     noise.h
+    pieautohide.h
+    piemenu.h
+    pieseparator.h
+    pieslice.h
     pipeline.h
     rlvactions.h
     rlvcommon.h

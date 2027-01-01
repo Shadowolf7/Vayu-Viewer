@@ -139,6 +139,7 @@ public:
     void            refresh() override;
     void            refreshMedia();
     void            unloadMedia();
+    void            changePrecision(S32 decimal_precision);
 
     static void onMaterialOverrideReceived(const LLUUID& object_id, S32 side);
 
@@ -612,6 +613,7 @@ private:
     {
     public:
         void connect();
+        void disconnect() { mSelectConnection.disconnect(); }
 
         // Returns true if the selected objects or sides have changed since
         // this was last called, and no object update is pending

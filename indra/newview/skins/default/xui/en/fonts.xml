@@ -652,6 +652,7 @@
   <font_size name="Large"  size="11.0"/>
   <font_size name="Medium" size="10"/>
   <font_size name="Small"  size="9"/>
+  <font_size name="Pie"    size="8.8"/>
   <font_size name="Monospace" size="10.0"/>
   <font_size name="SmallLSL"  size="7"/>
   <font_size name="HugeLSL"   size="12"/>

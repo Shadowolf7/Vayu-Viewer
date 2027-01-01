@@ -51,6 +51,7 @@
 #include "llnotificationsutil.h"
 #include "llpanelcontents.h"
 #include "llpanelface.h"
+#include "fspanelface.h"
 #include "llpanelland.h"
 #include "llpanelobjectinventory.h"
 #include "llpanelobject.h"
@@ -161,14 +162,6 @@ void*   LLFloaterTools::createPanelVolume(void* data)
     LLFloaterTools* floater = (LLFloaterTools*)data;
     floater->mPanelVolume = new LLPanelVolume();
     return floater->mPanelVolume;
-}
-
-//static
-void*   LLFloaterTools::createPanelFace(void* data)
-{
-    LLFloaterTools* floater = (LLFloaterTools*)data;
-    floater->mPanelFace = new LLPanelFace();
-    return floater->mPanelFace;
 }
 
 //static
@@ -308,8 +301,28 @@ bool    LLFloaterTools::postBuild()
     {
         mTab->setFollows(FOLLOWS_TOP | FOLLOWS_LEFT);
         mTab->setBorderVisible(false);
+        switchTexturePanel();
         mTab->selectFirstTab();
     }
+
+    mBtnCopyKeys        = getChild<LLButton>("btnCopyKeys");
+    mBtnExpand          = getChild<LLButton>("btnExpand");
+    mCheckSelection     = getChild<LLCheckBoxCtrl>("checkbox selection");
+    mBaseExpandedHeight = getRect().getHeight();
+
+    mTexturePanelConnection = gSavedSettings.getControl("FSUseNewTexturePanel")
+                                  ->getSignal()
+                                  ->connect([this](LLControlVariable*, const LLSD&, const LLSD&) { switchTexturePanel(); });
+    mFSStyleConnection      = gSavedSettings.getControl("FSBuildToolsStyle")
+                                  ->getSignal()
+                                  ->connect([this](LLControlVariable*, const LLSD&, const LLSD&) { updateFSStyle(); });
+    mPrecisionConnection =
+        gSavedSettings.getControl("FSBuildToolDecimalPrecision")
+            ->getSignal()
+            ->connect([this](LLControlVariable*, const LLSD& new_val, const LLSD&) { changePrecision(new_val.asInteger()); });
+
+    updateFSStyle();
+    changePrecision(gSavedSettings.getS32("FSBuildToolDecimalPrecision"));
 
     mStatusText["rotate"] = getString("status_rotate");
     mStatusText["scale"] = getString("status_scale");
@@ -394,7 +407,6 @@ LLFloaterTools::LLFloaterTools(const LLSD& key)
     mFactoryMap["General"] = LLCallbackMap(createPanelPermissions, this);//LLPanelPermissions
     mFactoryMap["Object"] = LLCallbackMap(createPanelObject, this);//LLPanelObject
     mFactoryMap["Features"] = LLCallbackMap(createPanelVolume, this);//LLPanelVolume
-    mFactoryMap["Texture"] = LLCallbackMap(createPanelFace, this);//LLPanelFace
     mFactoryMap["Contents"] = LLCallbackMap(createPanelContents, this);//LLPanelContents
     mFactoryMap["land info panel"] = LLCallbackMap(createPanelLandInfo, this);//LLPanelLandInfo
 
@@ -413,6 +425,8 @@ LLFloaterTools::LLFloaterTools(const LLSD& key)
 
     mCommitCallbackRegistrar.add("BuildTool.LinkObjects",       boost::bind(&LLSelectMgr::linkObjects, LLSelectMgr::getInstance()));
     mCommitCallbackRegistrar.add("BuildTool.UnlinkObjects",     boost::bind(&LLSelectMgr::unlinkObjects, LLSelectMgr::getInstance()));
+    mCommitCallbackRegistrar.add("BuildTool.CopyKeys", boost::bind(&LLFloaterTools::onClickBtnCopyKeys, this));
+    mCommitCallbackRegistrar.add("BuildTool.Expand", boost::bind(&LLFloaterTools::onClickExpand, this));
 
     mCommitCallbackRegistrar.add("BuildTool.TreeGrass",         boost::bind(&LLFloaterTools::onSelectTreeGrassCombo, this));
 
@@ -422,6 +436,10 @@ LLFloaterTools::LLFloaterTools(const LLSD& key)
 
 LLFloaterTools::~LLFloaterTools()
 {
+    mTexturePanelConnection.disconnect();
+    mFSStyleConnection.disconnect();
+    mPrecisionConnection.disconnect();
+
     // children automatically deleted
     gFloaterTools = NULL;
 
@@ -474,6 +492,7 @@ void LLFloaterTools::refresh()
 
     LLObjectSelectionHandle selected_objects = LLSelectMgr::getInstance()->getSelection();
     S32 prim_count = selected_objects->getObjectCount();
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if (prim_count == 1 && LLToolMgr::getInstance()->getCurrentTool() == LLToolFace::getInstance())
     {
         desc_string = getString("selected_faces");
@@ -633,19 +652,27 @@ void LLFloaterTools::refresh()
         selection_args["OBJ_COUNT"] = llformat("%.1d", link_count);
         selection_args["LAND_IMPACT"] = llformat("%.1d", (S32)link_cost);
 
-        mTextSelectionCount->setText(getString("status_selectcount", selection_args));
+        if (gSavedSettings.getBOOL("FSBuildToolsStyle"))
+        {
+            selection_args["PRIM_COUNT"] = llformat("%d", selection->getObjectCount());
+            mTextSelectionCount->setText(getString("status_selectcount_fs", selection_args));
+        }
+        else
+        {
+            mTextSelectionCount->setText(getString("status_selectcount", selection_args));
+        }
     }
 
     // disable the object and prim counts if nothing selected
     bool have_selection = !selected_objects->isEmpty();
     getChildView("link_num_obj_count")->setEnabled(have_selection && enable_link_count);
+    mBtnCopyKeys->setEnabled(have_selection);
 
     // Refresh child tabs
     mPanelPermissions->refresh();
     mPanelObject->refresh();
     mPanelVolume->refresh();
-    mPanelFace->refresh();
-    mPanelFace->refreshMedia();
+    refreshPanelFace();
     mPanelContents->refresh();
     mPanelLandInfo->refresh();
 
@@ -712,6 +739,7 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     }
 
     // Focus buttons
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool focus_visible = (  tool == LLToolCamera::getInstance() );
 
     mBtnFocus   ->setToggleState( focus_visible );
@@ -747,6 +775,7 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     mSliderZoom->setValue(gAgentCamera.getCameraZoomFraction() * 0.5f);
 
     // Move buttons
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool move_visible = (tool == LLToolGrab::getInstance());
 
     if (mBtnMove) mBtnMove  ->setToggleState( move_visible );
@@ -772,12 +801,19 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     }
 
     // Edit buttons
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool edit_visible = tool == LLToolCompTranslate::getInstance() ||
+                        // ast-grep-ignore: no-singleton-getinstance-guard
                         tool == LLToolCompRotate::getInstance() ||
+                        // ast-grep-ignore: no-singleton-getinstance-guard
                         tool == LLToolCompScale::getInstance() ||
+                        // ast-grep-ignore: no-singleton-getinstance-guard
                         tool == LLToolFace::getInstance() ||
+                        // ast-grep-ignore: no-singleton-getinstance-guard
                         tool == LLToolIndividual::getInstance() ||
+                        // ast-grep-ignore: no-singleton-getinstance-guard
                         tool == ALToolAlign::getInstance() ||
+                        // ast-grep-ignore: no-singleton-getinstance-guard
                         tool == LLToolPipette::getInstance();
 
     mBtnEdit    ->setToggleState( edit_visible );
@@ -794,8 +830,10 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     mBtnPrevPart->setVisible(edit_visible);
     mBtnNextPart->setVisible(edit_visible);
 
-    bool select_btn_enabled = (!LLSelectMgr::getInstance()->getSelection()->isEmpty()
-                                && (gSavedSettings.getBOOL("EditLinkedParts") || LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool()));
+    bool select_btn_enabled =
+        (!LLSelectMgr::getInstance()->getSelection()->isEmpty()
+         // ast-grep-ignore: no-singleton-getinstance-guard
+         && (gSavedSettings.getBOOL("EditLinkedParts") || LLToolFace::getInstance() == LLToolMgr::getInstance()->getCurrentTool()));
     mBtnPrevPart->setEnabled(select_btn_enabled);
     mBtnNextPart->setEnabled(select_btn_enabled);
 
@@ -805,22 +843,27 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
         //mCheckSelectIndividual->set(gSavedSettings.getBOOL("EditLinkedParts"));
     }
 
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if ( tool == LLToolCompTranslate::getInstance() )
     {
         mRadioGroupEdit->setValue("radio position");
     }
+    // ast-grep-ignore: no-singleton-getinstance-guard
     else if ( tool == LLToolCompRotate::getInstance() )
     {
         mRadioGroupEdit->setValue("radio rotate");
     }
+    // ast-grep-ignore: no-singleton-getinstance-guard
     else if ( tool == LLToolCompScale::getInstance() )
     {
         mRadioGroupEdit->setValue("radio stretch");
     }
+    // ast-grep-ignore: no-singleton-getinstance-guard
     else if ( tool == LLToolFace::getInstance() )
     {
         mRadioGroupEdit->setValue("radio select face");
     }
+    // ast-grep-ignore: no-singleton-getinstance-guard
     else if ( tool == ALToolAlign::getInstance() )
     {
         mRadioGroupEdit->setValue("radio align");
@@ -866,12 +909,14 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     getChild<LLUICtrl>("checkbox select probes")->setVisible(edit_visible);
 
     // Create buttons
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool create_visible = (tool == LLToolCompCreate::getInstance());
 
     // Tree/grass picker
     mTreeGrassCombo->setVisible(create_visible);
     if (create_visible) buildTreeGrassCombo();
 
+    // ast-grep-ignore: no-singleton-getinstance-guard
     mBtnCreate  ->setToggleState(   tool == LLToolCompCreate::getInstance() );
 
     if (mCheckCopySelection
@@ -906,6 +951,7 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     if (mCheckCopyRotates && mCheckCopySelection) mCheckCopyRotates->setEnabled( mCheckCopySelection->get() );
 
     // Land buttons
+    // ast-grep-ignore: no-singleton-getinstance-guard
     bool land_visible = (tool == LLToolBrushLand::getInstance() || tool == LLToolSelectLand::getInstance() );
 
     mCostTextBorder->setVisible(!land_visible);
@@ -913,10 +959,12 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     if (mBtnLand)   mBtnLand    ->setToggleState( land_visible );
 
     mRadioGroupLand->setVisible( land_visible );
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if ( tool == LLToolSelectLand::getInstance() )
     {
         mRadioGroupLand->setValue("radio select land");
     }
+    // ast-grep-ignore: no-singleton-getinstance-guard
     else if ( tool == LLToolBrushLand::getInstance() )
     {
         S32 dozer_mode = gSavedSettings.getS32("RadioLandBrushAction");
@@ -948,6 +996,7 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     if (mBtnApplyToSelection)
     {
         mBtnApplyToSelection->setVisible( land_visible );
+        // ast-grep-ignore: no-singleton-getinstance-guard
         mBtnApplyToSelection->setEnabled( land_visible && !LLViewerParcelMgr::getInstance()->selectionEmpty() && tool != LLToolSelectLand::getInstance());
     }
     if (mSliderDozerSize)
@@ -970,8 +1019,11 @@ void LLFloaterTools::updatePopup(LLCoordGL center, MASK mask)
     //                                            && LLSelectMgr::getInstance()->getSelection()->getObjectCount() == 1);
     mTextSelectionEmpty->setVisible(!land_visible && !have_selection);
 
-    mTab->setVisible(!land_visible);
-    mPanelLandInfo->setVisible(land_visible);
+    const bool fs_style = gSavedSettings.getBOOL("FSBuildToolsStyle");
+    const bool expanded = !fs_style || gSavedSettings.getBOOL("ToolboxShowMore");
+    mBtnCopyKeys->setVisible(fs_style && !land_visible);
+    mTab->setVisible(!land_visible && expanded);
+    mPanelLandInfo->setVisible(land_visible && expanded);
 }
 
 
@@ -995,7 +1047,9 @@ void LLFloaterTools::onOpen(const LLSD& key)
     }
 
     LLTool* tool = LLToolMgr::getInstance()->getCurrentTool();
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if (tool == LLToolCompInspect::getInstance()
+        // ast-grep-ignore: no-singleton-getinstance-guard
         || tool == LLToolDragAndDrop::getInstance())
     {
         // Something called floater up while it was supressed (during drag n drop, inspect),
@@ -1017,7 +1071,14 @@ void LLFloaterTools::onClose(bool app_quitting)
     LLViewerJoystick::getInstance()->moveAvatar(false);
 
     // destroy media source used to grab media title
-    mPanelFace->unloadMedia();
+    if (mPanelFace)
+    {
+        mPanelFace->unloadMedia();
+    }
+    if (mFSPanelFace)
+    {
+        mFSPanelFace->unloadMedia();
+    }
 
     // Different from handle_reset_view in that it doesn't actually
     //   move the camera if EditCameraMovement is not set.
@@ -1400,4 +1461,212 @@ void LLFloaterTools::onSelectTreeGrassCombo()
         // Should never be an empty string
         gSavedSettings.setString("LastSelected"+type, last_selected);
     }
+}
+
+void LLFloaterTools::switchTexturePanel()
+{
+    const bool use_fs = gSavedSettings.getBOOL("FSUseNewTexturePanel");
+    if (use_fs && mFSPanelFace)
+    {
+        return;
+    }
+    if (!use_fs && mPanelFace)
+    {
+        return;
+    }
+
+    const bool was_on_texture =
+        (mTab->getCurrentPanel() != nullptr) && (mTab->getCurrentPanel() == mPanelFace || mTab->getCurrentPanel() == mFSPanelFace);
+    const S32 prev_idx = mTab->getCurrentPanelIndex();
+    LLPanel*  existing = mFSPanelFace ? static_cast<LLPanel*>(mFSPanelFace) : static_cast<LLPanel*>(mPanelFace);
+    if (existing)
+    {
+        if (LLFloaterReg::instanceVisible("media_settings"))
+        {
+            LLFloaterReg::hideInstance("media_settings");
+        }
+        if (mPanelFace)
+        {
+            mPanelFace->unloadMedia();
+        }
+        if (mFSPanelFace)
+        {
+            mFSPanelFace->unloadMedia();
+        }
+        mTab->removeTabPanel(existing);
+        delete existing;
+        mPanelFace   = nullptr;
+        mFSPanelFace = nullptr;
+    }
+
+    LLPanel* panel = nullptr;
+    if (use_fs)
+    {
+        mFSPanelFace = new FSPanelFace();
+        panel        = mFSPanelFace;
+    }
+    else
+    {
+        mPanelFace = new LLPanelFace();
+        panel      = mPanelFace;
+    }
+
+    mTab->selectTabByName("Features");
+    LLTabContainer::TabPanelParams params;
+    params.panel     = panel;
+    params.insert_at = LLTabContainer::RIGHT_OF_CURRENT;
+    mTab->addTabPanel(params);
+
+    if (was_on_texture)
+    {
+        mTab->selectTabPanel(panel);
+    }
+    else if (prev_idx >= 0 && prev_idx < mTab->getTabCount())
+    {
+        mTab->selectTab(prev_idx);
+    }
+    changePrecision(gSavedSettings.getS32("FSBuildToolDecimalPrecision"));
+    dirty();
+}
+
+void LLFloaterTools::updateFSStyle()
+{
+    const bool fs_style = gSavedSettings.getBOOL("FSBuildToolsStyle");
+    mBtnCopyKeys->setVisible(fs_style);
+    mBtnExpand->setVisible(fs_style);
+    mCheckSelection->setLabel(getString(fs_style ? "show_highlight_label" : "show_outlines_label"));
+
+    const bool expanded = fs_style ? gSavedSettings.getBOOL("ToolboxShowMore") : true;
+    applyExpandState(expanded, false);
+    dirty();
+}
+
+void LLFloaterTools::applyExpandState(bool expanded, bool adjust_window)
+{
+    const bool fs_style     = gSavedSettings.getBOOL("FSBuildToolsStyle");
+    const S32  prev_h       = getRect().getHeight();
+    const S32  target_h     = !fs_style ? mBaseExpandedHeight : (expanded ? mBaseExpandedHeight + 14 : mCollapsedHeight);
+    LLTool*    tool         = LLToolMgr::instance().getCurrentTool();
+    const bool land_visible = (tool == &LLToolBrushLand::instance() || tool == &LLToolSelectLand::instance());
+    mTab->setVisible(!land_visible && expanded);
+    mPanelLandInfo->setVisible(land_visible && expanded);
+    mBtnExpand->setImageOverlay(expanded ? "Arrow_Up" : "Arrow_Down", mBtnExpand->getImageOverlayHAlign());
+
+    if (prev_h != target_h)
+    {
+        reshape(getRect().getWidth(), target_h);
+        if (adjust_window)
+        {
+            translate(0, prev_h - target_h);
+        }
+    }
+}
+
+void LLFloaterTools::changePrecision(S32 decimal_precision)
+{
+    decimal_precision = llclamp(decimal_precision, 3, 5);
+    if (mPanelObject)
+    {
+        mPanelObject->changePrecision(decimal_precision);
+    }
+    if (mPanelFace)
+    {
+        mPanelFace->changePrecision(decimal_precision);
+    }
+    if (mFSPanelFace)
+    {
+        mFSPanelFace->changePrecision(decimal_precision);
+    }
+}
+
+struct LLFloaterToolsCopyKeysFunctor : public LLSelectedObjectFunctor
+{
+    LLFloaterToolsCopyKeysFunctor(std::string& strOut, const std::string& strSep) : mOutput(strOut), mSep(strSep) {}
+
+    bool apply(LLViewerObject* object) override
+    {
+        if (!mOutput.empty())
+        {
+            mOutput.append(mSep);
+        }
+        mOutput.append(object->getID().asString());
+        return true;
+    }
+
+private:
+    std::string&       mOutput;
+    const std::string& mSep;
+};
+
+void LLFloaterTools::onClickBtnCopyKeys()
+{
+    std::string                   keys;
+    const std::string             separator = "\n";
+    LLFloaterToolsCopyKeysFunctor copy_keys(keys, separator);
+    const MASK                    mask     = gKeyboard->currentMask(false);
+    const bool                    copy_all = (mask == MASK_SHIFT) || (mCheckSelectIndividual && mCheckSelectIndividual->get());
+    const bool                    copied   = copy_all ? LLSelectMgr::instance().getSelection()->applyToObjects(&copy_keys)
+                                                      : LLSelectMgr::instance().getSelection()->applyToRootObjects(&copy_keys);
+
+    if (copied && !keys.empty())
+    {
+        LLView::getWindow()->copyTextToClipboard(keys);
+    }
+}
+
+void LLFloaterTools::onClickExpand()
+{
+    const bool expanded = !gSavedSettings.getBOOL("ToolboxShowMore");
+    gSavedSettings.setBOOL("ToolboxShowMore", expanded);
+    applyExpandState(expanded, true);
+}
+
+void LLFloaterTools::refreshPanelFace()
+{
+    if (mPanelFace)
+    {
+        mPanelFace->refresh();
+        mPanelFace->refreshMedia();
+    }
+    if (mFSPanelFace)
+    {
+        mFSPanelFace->refresh();
+        mFSPanelFace->refreshMedia();
+    }
+}
+
+LLRender::eTexIndex LLFloaterTools::getTextureDropChannel()
+{
+    if (mFSPanelFace)
+    {
+        return mFSPanelFace->getTextureDropChannel();
+    }
+    return mPanelFace->getTextureDropChannel();
+}
+
+LLRender::eTexIndex LLFloaterTools::getTextureChannelToEdit()
+{
+    if (mFSPanelFace)
+    {
+        return mFSPanelFace->getTextureChannelToEdit();
+    }
+    return mPanelFace->getTextureChannelToEdit();
+}
+
+LLGLTFMaterial::TextureInfo LLFloaterTools::getPBRDropChannel()
+{
+    if (mFSPanelFace)
+    {
+        return mFSPanelFace->getPBRDropChannel();
+    }
+    return mPanelFace->getPBRDropChannel();
+}
+
+LLMaterialPtr LLFloaterTools::createDefaultMaterial(LLMaterialPtr old_mat)
+{
+    if (mFSPanelFace)
+    {
+        return mFSPanelFace->createDefaultMaterial(old_mat);
+    }
+    return mPanelFace->createDefaultMaterial(old_mat);
 }

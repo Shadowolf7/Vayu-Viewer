@@ -28,6 +28,7 @@
 
 // file include
 #include "llpanelcontents.h"
+#include "llviewermenu.h"
 
 // linden library includes
 #include "llerror.h"
@@ -92,6 +93,8 @@ bool LLPanelContents::postBuild()
     getChild<LLUICtrl>("button new script")->setCommitCallback(boost::bind(&LLPanelContents::onNewScriptFlyoutCommit, this, _1));
     childSetAction("button new notecard", boost::bind(&LLPanelContents::onNewNotecardCommit, this));
     childSetAction("button permissions",&LLPanelContents::onClickPermissions, this);
+    mResetScriptsButton = getChild<LLButton>("btn_reset_scripts");
+    childSetAction("btn_reset_scripts", &LLPanelContents::onClickResetScripts, this);
 
     mPublishButton = getChild<LLButton>("button publish");
     mPublishButton->setClickedCallback([this](LLUICtrl*, const LLSD&) { onClickPublish(); });
@@ -100,6 +103,11 @@ bool LLPanelContents::postBuild()
     mFilterEditor->setCommitCallback([&](LLUICtrl*, const LLSD&) { onFilterEdit(); });
 
     mPanelInventoryObject = getChild<LLPanelObjectInventory>("contents_inventory");
+
+    mFSStyleConnection = gSavedSettings.getControl("FSBuildToolsStyle")
+                             ->getSignal()
+                             ->connect([this](LLControlVariable*, const LLSD&, const LLSD&) { updateFSStyleLayout(); });
+    updateFSStyleLayout();
 
     // update permission filter once UI is fully initialized
     mSavedFolderState.setApply(false);
@@ -117,8 +125,33 @@ LLPanelContents::LLPanelContents()
 LLPanelContents::~LLPanelContents()
 {
     mSimulatorFeaturesConnection.disconnect();
+    mFSStyleConnection.disconnect();
     // Children all cleaned up by default view destructor.
 }
+
+void LLPanelContents::updateFSStyleLayout()
+{
+    const bool fs_style = gSavedSettings.getBOOL("FSBuildToolsStyle");
+    mResetScriptsButton->setVisible(fs_style);
+
+    const S32 panel_h    = getRect().getHeight();
+    const S32 filter_top = fs_style ? 92 : 67;
+    const S32 filter_h   = 23;
+    const S32 inv_top    = fs_style ? 118 : 92;
+    const S32 inv_h      = fs_style ? 334 : 360;
+
+    LLRect filter_rect = mFilterEditor->getRect();
+    filter_rect.setOriginAndSize(filter_rect.mLeft, panel_h - filter_top - filter_h, filter_rect.getWidth(), filter_h);
+    mFilterEditor->setShape(filter_rect);
+
+    LLRect inv_rect = mPanelInventoryObject->getRect();
+    inv_rect.setOriginAndSize(inv_rect.mLeft, panel_h - inv_top - inv_h, inv_rect.getWidth(), inv_h);
+    mPanelInventoryObject->setShape(inv_rect);
+}
+
+// static
+void LLPanelContents::onClickResetScripts(void*)
+{ handle_selected_script_action("reset"); }
 
 bool LLPanelContents::isLuaEnabledForObjectRegion(LLViewerObject *objectp)
 {
@@ -140,6 +173,7 @@ void LLPanelContents::getState(LLViewerObject *objectp )
         mLastScriptObjectID.setNull();
         getChildView("button new script")->setEnabled(false);
         getChildView("button new notecard")->setEnabled(false);
+        mResetScriptsButton->setEnabled(false);
         mPublishButton->setEnabled(false);
         mPublishButton->setToggleState(false);
         return;
@@ -152,6 +186,7 @@ void LLPanelContents::getState(LLViewerObject *objectp )
         getChildView("button new script")->setEnabled(false);
         getChildView("button new notecard")->setEnabled(false);
         getChildView("button permissions")->setEnabled(false);
+        mResetScriptsButton->setEnabled(false);
         mPublishButton->setEnabled(false);
         mPublishButton->setToggleState(false);
         if (mFilterEditor)
@@ -201,6 +236,7 @@ void LLPanelContents::getState(LLViewerObject *objectp )
 
     // Edit script button - ok if object is editable and there's an unambiguous destination for the object.
     getChildView("button new script")->setEnabled(new_button_enabled);
+    mResetScriptsButton->setEnabled(new_button_enabled);
 
     // Enable the Lua script option only when the region supports it, and
     // default a freshly selected object's new script to the region's language.

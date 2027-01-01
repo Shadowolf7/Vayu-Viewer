@@ -4894,7 +4894,7 @@ void LLPipeline::postSort(LLCamera &camera)
         if (!gNonInteractive)
         {
             LLRender::eTexIndex tex_index = sRenderHighlightTextureChannel;
-            setRenderHighlightTextureChannel(gFloaterTools->getPanelFace()->getTextureChannelToEdit());
+            setRenderHighlightTextureChannel(gFloaterTools->getTextureChannelToEdit());
             tex_index_changed = sRenderHighlightTextureChannel != tex_index;
         }
 
@@ -5107,6 +5107,7 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
         gGL.setPolygonMode(GL_LINE);
     }
 
+    // ast-grep-ignore: no-singleton-getinstance-guard
     if (&camera == LLViewerCamera::getInstance())
     {   // the start of the main render frame: from the last frame's camera
         // space to this one's

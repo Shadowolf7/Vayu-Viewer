@@ -48,6 +48,7 @@
 #include "llkeyboard.h"
 #include "llmediaentry.h"
 #include "llmenugl.h"
+#include "piemenu.h"
 #include "llmeshrepository.h"
 #include "llmutelist.h"
 #include "llresmgr.h"  // getMonetaryString
@@ -2130,26 +2131,45 @@ bool LLToolPie::handleRightClickPick()
     // Can't ignore children here.
     LLToolSelect::handleObjectSelection(mPick, false, true);
 
-    // Spawn pie menu
+    // Spawn pie menu or context menu
+    static LLCachedControl<bool> use_pie_menu(gSavedSettings, "UsePieMenu", false);
     if (mPick.mPickType == LLPickInfo::PICK_LAND)
     {
         LLParcelSelectionHandle selection = LLViewerParcelMgr::getInstance()->selectParcelAt( mPick.mPosGlobal );
         gMenuHolder->setParcelSelection(selection);
-        gMenuLand->show(x, y);
+        if (use_pie_menu)
+        {
+            gPieMenuLand->show(x, y);
+        }
+        else
+        {
+            gMenuLand->show(x, y);
+        }
 
         showVisualContextMenuEffect();
 
     }
     else if (mPick.mObjectID == gAgent.getID() )
     {
-        if(!gMenuAvatarSelf)
+        if (use_pie_menu)
         {
-            //either at very early startup stage or at late quitting stage,
-            //this event is ignored.
-            return true ;
+            if (!gPieMenuAvatarSelf)
+            {
+                return true;
+            }
+            gPieMenuAvatarSelf->show(x, y);
         }
+        else
+        {
+            if (!gMenuAvatarSelf)
+            {
+                // either at very early startup stage or at late quitting stage,
+                // this event is ignored.
+                return true;
+            }
 
-        gMenuAvatarSelf->show(x, y);
+            gMenuAvatarSelf->show(x, y);
+        }
     }
     else if (object)
     {
@@ -2188,16 +2208,48 @@ bool LLToolPie::handleRightClickPick()
             if ( (!rlv_handler_t::isEnabled()) || (!LLSelectMgr::getInstance()->getSelection()->isEmpty()) ||
                  (!gRlvHandler.hasBehaviour(RLV_BHVR_FARTOUCH)) )
             {
-// [/RLVa:KB]
+                // [/RLVa:KB]
+                auto update_pie_avatar_menu = [&](PieMenu* pie_menu)
+                {
+                    pie_menu->getChild<LLUICtrl>("Avatar Mute")->setValue(mute_msg);
+                    static const std::string checkmark("\xE2\x9C\x94");
+                    const auto               visual_mute =
+                        LLVOAvatar::VisualMuteSettings(LLRenderMuteList::instance().getSavedVisualMuteSetting(avatar->getID()));
+                    pie_menu->getChild<LLUICtrl>("RenderNormally")
+                        ->setValue((visual_mute == LLVOAvatar::AV_RENDER_NORMALLY ? (checkmark + " ") : "") +
+                                   LLTrans::getString("Pie_av_render_normally"));
+                    pie_menu->getChild<LLUICtrl>("DoNotRender")
+                        ->setValue((visual_mute == LLVOAvatar::AV_DO_NOT_RENDER ? (checkmark + " ") : "") +
+                                   LLTrans::getString("Pie_av_render_never"));
+                    pie_menu->getChild<LLUICtrl>("AlwaysRenderFully")
+                        ->setValue((visual_mute == LLVOAvatar::AV_ALWAYS_RENDER ? (checkmark + " ") : "") +
+                                   LLTrans::getString("Pie_av_render_fully"));
+                    pie_menu->show(x, y);
+                };
+
                 if (is_other_attachment)
                 {
-                    gMenuAttachmentOther->getChild<LLUICtrl>("Avatar Mute")->setValue(mute_msg);
-                    gMenuAttachmentOther->show(x, y);
+                    if (use_pie_menu)
+                    {
+                        update_pie_avatar_menu(gPieMenuAttachmentOther);
+                    }
+                    else
+                    {
+                        gMenuAttachmentOther->getChild<LLUICtrl>("Avatar Mute")->setValue(mute_msg);
+                        gMenuAttachmentOther->show(x, y);
+                    }
                 }
                 else
                 {
-                    gMenuAvatarOther->getChild<LLUICtrl>("Avatar Mute")->setValue(mute_msg);
-                    gMenuAvatarOther->show(x, y);
+                    if (use_pie_menu)
+                    {
+                        update_pie_avatar_menu(gPieMenuAvatarOther);
+                    }
+                    else
+                    {
+                        gMenuAvatarOther->getChild<LLUICtrl>("Avatar Mute")->setValue(mute_msg);
+                        gMenuAvatarOther->show(x, y);
+                    }
                 }
 // [RLVa:KB] - Checked: 2010-04-11 (RLVa-1.2.0e) | Modified: RLVa-1.1.0l
             }
@@ -2209,7 +2261,14 @@ bool LLToolPie::handleRightClickPick()
         }
         else if (object->isAttachment())
         {
-            gMenuAttachmentSelf->show(x, y);
+            if (use_pie_menu)
+            {
+                gPieMenuAttachmentSelf->show(x, y);
+            }
+            else
+            {
+                gMenuAttachmentSelf->show(x, y);
+            }
         }
         else
         {
@@ -2227,8 +2286,15 @@ bool LLToolPie::handleRightClickPick()
             if ( (!rlv_handler_t::isEnabled()) || (!LLSelectMgr::getInstance()->getSelection()->isEmpty()) ||
                  (!gRlvHandler.hasBehaviour(RLV_BHVR_FARTOUCH)) )
             {
-// [/RLVa:KB]
-                gMenuObject->show(x, y);
+                // [/RLVa:KB]
+                if (use_pie_menu)
+                {
+                    gPieMenuObject->show(x, y);
+                }
+                else
+                {
+                    gMenuObject->show(x, y);
+                }
 
                 showVisualContextMenuEffect();
 // [RLVa:KB] - Checked: 2010-04-11 (RLVa-1.2.el) | Modified: RLVa-1.1.0l
@@ -2242,9 +2308,16 @@ bool LLToolPie::handleRightClickPick()
     }
     else if (mPick.mParticleOwnerID.notNull())
     {
-        if (gMenuMuteParticle && mPick.mParticleOwnerID != gAgent.getID())
+        if (mPick.mParticleOwnerID != gAgent.getID())
         {
-            gMenuMuteParticle->show(x,y);
+            if (use_pie_menu && gPieMenuMuteParticle)
+            {
+                gPieMenuMuteParticle->show(x, y);
+            }
+            else if (gMenuMuteParticle)
+            {
+                gMenuMuteParticle->show(x, y);
+            }
         }
     }
 

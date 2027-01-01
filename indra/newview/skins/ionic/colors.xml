@@ -719,7 +719,7 @@
     reference="DrYellow"/>
    <color
     name="PieMenuBgColor"
-    value="0.24 0.24 0.24 0.59"/>
+    value="0.24 0.24 0.24 0.8"/>
    <color
     name="PieMenuLineColor"
     value="0 0 0 0.5"/>

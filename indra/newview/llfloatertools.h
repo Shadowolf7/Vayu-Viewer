@@ -29,7 +29,10 @@
 
 #include "llfloater.h"
 #include "llcoord.h"
+#include "llgltfmaterial.h"
+#include "llmaterial.h"
 #include "llparcelselection.h"
+#include "llrender.h"
 
 class LLButton;
 class LLCheckBoxCtrl;
@@ -39,6 +42,7 @@ class LLPanelObject;
 class LLPanelVolume;
 class LLPanelContents;
 class LLPanelFace;
+class FSPanelFace;
 class LLPanelLandInfo;
 class LLRadioGroup;
 class LLSlider;
@@ -61,7 +65,6 @@ public:
     static  void*   createPanelPermissions(void*    vdata);
     static  void*   createPanelObject(void* vdata);
     static  void*   createPanelVolume(void* vdata);
-    static  void*   createPanelFace(void*   vdata);
     static  void*   createPanelContents(void*   vdata);
     static  void*   createPanelLandInfo(void*   vdata);
 
@@ -103,7 +106,15 @@ public:
 
     static void setGridMode(S32 mode);
 
-    LLPanelFace* getPanelFace() { return mPanelFace; }
+    void changePrecision(S32 decimal_precision);
+    void onClickBtnCopyKeys();
+    void onClickExpand();
+
+    void                        refreshPanelFace();
+    LLRender::eTexIndex         getTextureDropChannel();
+    LLRender::eTexIndex         getTextureChannelToEdit();
+    LLGLTFMaterial::TextureInfo getPBRDropChannel();
+    LLMaterialPtr               createDefaultMaterial(LLMaterialPtr old_mat);
 
 private:
     void refresh() override;
@@ -112,6 +123,9 @@ private:
 
     void buildTreeGrassCombo();
     void onSelectTreeGrassCombo();
+    void switchTexturePanel();
+    void updateFSStyle();
+    void applyExpandState(bool expanded, bool adjust_window);
 
 public:
     LLButton        *mBtnFocus;
@@ -187,7 +201,12 @@ public:
     LLPanelVolume           *mPanelVolume;
     LLPanelContents         *mPanelContents;
     LLPanelFace             *mPanelFace;
+    FSPanelFace*             mFSPanelFace{ nullptr };
     LLPanelLandInfo         *mPanelLandInfo;
+
+    LLButton*       mBtnCopyKeys{ nullptr };
+    LLButton*       mBtnExpand{ nullptr };
+    LLCheckBoxCtrl* mCheckSelection{ nullptr };
 
     LLViewBorder*           mCostTextBorder;
 
@@ -201,6 +220,11 @@ public:
 private:
     bool                    mDirty;
     bool                    mHasSelection;
+    S32                         mBaseExpandedHeight{ 688 };
+    S32                         mCollapsedHeight{ 224 };
+    boost::signals2::connection mTexturePanelConnection;
+    boost::signals2::connection mFSStyleConnection;
+    boost::signals2::connection mPrecisionConnection;
 
     std::map<std::string, std::string> mStatusText;
 

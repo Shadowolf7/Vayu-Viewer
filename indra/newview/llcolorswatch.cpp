@@ -263,7 +263,11 @@ void LLColorSwatchCtrl::draw()
     {
         if (mFallbackImage.notNull())
         {
-            mFallbackImage->draw(interior.mLeft - 1, interior.mBottom - 1, mFallbackImage->getWidth(), mFallbackImage->getHeight(), LLColor4::white % alpha);
+            mFallbackImage->draw(interior.mLeft - 1,
+                                 interior.mBottom - 1,
+                                 interior.getWidth(),
+                                 interior.getHeight(),
+                                 LLColor4::white % alpha);
             gl_border_color = LLUIColorTable::instance().getColor("ColorSwatchBorderColorGray").get();
             show_border_ctrl = false;
         }
@@ -286,7 +290,7 @@ void LLColorSwatchCtrl::draw()
 
 void LLColorSwatchCtrl::setEnabled( bool enabled )
 {
-    mCaption->setEnabled( enabled );
+    mCaption->setEnabled(enabled && isInEnabledChain());
     LLView::setEnabled( enabled );
 
     if (!enabled)

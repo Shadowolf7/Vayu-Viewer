@@ -1684,13 +1684,8 @@ void LLToolDragAndDrop::dropTexture(LLViewerObject* hit_obj,
         // applying texture now without cancel, save to selection,
         // for every face the drop reaches: the faces past the last
         // counted face take what it now has with the region's answer
-        LLPanelFace* panel_face = gFloaterTools ? gFloaterTools->getPanelFace() : nullptr;
-        if (nodep
-            && panel_face
-            && gFloaterTools->getVisible()
-            && panel_face->getTextureDropChannel() == 0 /*texture*/
-            && first >= 0
-            && nodep->mSavedTextures.size() > (size_t)first)
+        if (nodep && gFloaterTools && gFloaterTools->getVisible() && gFloaterTools->getTextureDropChannel() == 0 /*texture*/
+            && first >= 0 && nodep->mSavedTextures.size() > (size_t)first)
         {
             LLViewerTexture* tex = hit_obj->getTEImage(first);
             const LLUUID tex_id = tex ? tex->getID() : LLUUID::null;
@@ -1734,10 +1729,9 @@ void LLToolDragAndDrop::dropTextureOneFace(LLViewerObject* hit_obj,
         if (allow_adding_to_override)
         {
             LLGLTFMaterial::TextureInfo drop_channel = LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR;
-            LLPanelFace* panel_face = gFloaterTools ? gFloaterTools->getPanelFace() : nullptr;
-            if (panel_face && gFloaterTools->getVisible())
+            if (gFloaterTools && gFloaterTools->getVisible())
             {
-                drop_channel = panel_face->getPBRDropChannel();
+                drop_channel = gFloaterTools->getPBRDropChannel();
             }
             set_texture_to_material(hit_obj, hit_face, asset_id, drop_channel);
             LLGLTFMaterialList::flushUpdates(nullptr);
@@ -1760,11 +1754,9 @@ void LLToolDragAndDrop::dropTextureOneFace(LLViewerObject* hit_obj,
 
     LLTextureEntry* tep = hit_obj->getTE(hit_face);
 
-    LLPanelFace* panel_face = gFloaterTools ? gFloaterTools->getPanelFace() : nullptr;
-
-    if (panel_face && gFloaterTools->getVisible())
+    if (gFloaterTools && gFloaterTools->getVisible())
     {
-        tex_channel = (tex_channel > -1) ? tex_channel : panel_face->getTextureDropChannel();
+        tex_channel = (tex_channel > -1) ? tex_channel : gFloaterTools->getTextureDropChannel();
         switch (tex_channel)
         {
 
@@ -1779,7 +1771,7 @@ void LLToolDragAndDrop::dropTextureOneFace(LLViewerObject* hit_obj,
             if (tep)
             {
                 LLMaterialPtr old_mat = tep->getMaterialParams();
-                LLMaterialPtr new_mat = panel_face->createDefaultMaterial(old_mat);
+                LLMaterialPtr new_mat = gFloaterTools->createDefaultMaterial(old_mat);
                 new_mat->setNormalID(asset_id);
                 tep->setMaterialParams(new_mat);
                 hit_obj->setTENormalMap(hit_face, asset_id);
@@ -1791,7 +1783,7 @@ void LLToolDragAndDrop::dropTextureOneFace(LLViewerObject* hit_obj,
             if (tep)
             {
                 LLMaterialPtr old_mat = tep->getMaterialParams();
-                LLMaterialPtr new_mat = panel_face->createDefaultMaterial(old_mat);
+                LLMaterialPtr new_mat = gFloaterTools->createDefaultMaterial(old_mat);
                 new_mat->setSpecularID(asset_id);
                 tep->setMaterialParams(new_mat);
                 hit_obj->setTESpecularMap(hit_face, asset_id);

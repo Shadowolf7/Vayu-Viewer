@@ -40,6 +40,7 @@ class LLSelectNode;
 class LLControlAvatar;
 class LLViewerObject;
 class LLVector3;
+class PieMenu;
 
 // [RLVa:KB] - Checked: RLVa-2.0.0
 void set_use_wireframe(bool useWireframe);
@@ -58,6 +59,7 @@ void handle_reset_view();
 void process_grant_godlike_powers(LLMessageSystem* msg, void**);
 
 bool is_agent_mappable(const LLUUID& agent_id);
+void handle_selected_script_action(const std::string& action);
 
 bool enable_god_full();
 bool enable_god_liaison();
@@ -179,6 +181,15 @@ extern LLContextMenu        *gMenuAttachmentOther;
 extern LLContextMenu        *gMenuLand;
 extern LLContextMenu        *gMenuMuteParticle;
 
+// Classic circular pie menus
+extern PieMenu* gPieMenuAvatarSelf;
+extern PieMenu* gPieMenuAvatarOther;
+extern PieMenu* gPieMenuObject;
+extern PieMenu* gPieMenuAttachmentSelf;
+extern PieMenu* gPieMenuAttachmentOther;
+extern PieMenu* gPieMenuLand;
+extern PieMenu* gPieMenuMuteParticle;
+
 // Needed to build menus when attachment site list available
 extern LLMenuGL* gAttachSubMenu;
 extern LLMenuGL* gDetachSubMenu;
@@ -193,6 +204,13 @@ extern LLContextMenu* gDetachPieMenu;
 extern LLContextMenu* gDetachAttSelfMenu;
 extern LLContextMenu* gAttachBodyPartPieMenus[9];
 extern LLContextMenu* gDetachBodyPartPieMenus[9];
+
+extern PieMenu* gPieAttachScreenMenu;
+extern PieMenu* gPieAttachMenu;
+extern PieMenu* gPieAttachBodyPartMenus[8];
+extern PieMenu* gPieDetachMenu;
+extern PieMenu* gPieDetachScreenMenu;
+extern PieMenu* gPieDetachBodyPartMenus[8];
 
 extern LLMenuItemCallGL* gMutePieMenu;
 extern LLMenuItemCallGL* gMuteObjectPieMenu;
