@@ -52,6 +52,10 @@ Alchemy represents a major modernization of the viewer codebase. Vayu inherits A
 - **Driver Mode Environment Lock** — Keeps your sky and lighting steady while driving across parcels and regions until you stand up. <!-- anchor: indra/newview/llenvironment.h::DriverMode -->
 - **Persistent Quick Settings Environment Controls** — Sky, Water, and Day Cycle selectors in Quick Settings stay in sync with your active environment, persist cleanly, and reset to region defaults in one click.
 
+### Chat & Communication
+
+- **Modernized On-Screen Chat Console** — Replaces stacked nearby chat toasts by default with a Firestorm-inspired scrolling console overlay that stays behind floaters and adds clickable SLURLs, `@mentions`, web links, inline profile photos, timestamps, per-speaker name colors, chat alert highlights, exact 8–24 pt font sizing, and optional 1-on-1 and group IM routing (suppressing right-side IM toasts). Switch between classic single-block and per-message backdrops, full available vs. narrow width, or legacy click-through vs. smart link interaction under **Preferences → Text Chat → Console** and **Communicate → Show On-Screen Chat Console**. <!-- anchor: indra/newview/vayuchatconsole.h::VayuChatConsole -->
+
 ### Updates & Convenience
 
 - **Automatic Multi-Platform Updates** — Checks for new Vayu releases automatically on Windows, macOS, and Linux, supporting fast incremental updates where available. <!-- anchor: indra/newview/llvvmquery.h::initVVMUpdateCheck -->
